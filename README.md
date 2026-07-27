@@ -164,8 +164,16 @@ jadi hasilnya boleh diulang dengan seed yang sama.
 Kalau kau tukar fakta identiti (nama, pembuat, asal), tempat utama ialah
 `scripts/generator/common.py` dan `scripts/generator/identity.py`.
 
-## Langkah seterusnya
+## Training
 
-Dataset dah siap. Yang belum: notebook Colab untuk training — pilih model asas,
-tetapkan chat template supaya `<think>` tak dipotong tokenizer, dan latih
-`train.jsonl` dengan `valid.jsonl` sebagai set semakan.
+Notebook siap pakai: [`notebooks/volsline_train_colab.ipynb`](notebooks/volsline_train_colab.ipynb)
+Panduan penuh: [`docs/COLAB.md`](docs/COLAB.md)
+
+QLoRA 4-bit + Unsloth. Model **8B** muat dalam T4 percuma dan siap 2 epoch dalam
+kira-kira 1.5–2.5 jam — data ni pendek (purata 181 token, maksimum ~1,020), jadi
+VRAM boleh dibelanjakan untuk saiz model, bukan panjang konteks.
+
+```bash
+# ringkasnya
+Runtime → T4 GPU → jalankan cell ikut turutan
+```
