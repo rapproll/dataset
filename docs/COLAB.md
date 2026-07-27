@@ -105,6 +105,19 @@ bahagian yang betul-betul dilatih — patut jawapan assistant sahaja.
 Checkpoint disimpan ke Google Drive setiap 100 langkah. Kalau putus: jalan semula
 cell 1–8, lepas tu `trainer.train(resume_from_checkpoint=True)`.
 
+### Mount Drive gagal (`ValueError: mount failed`)
+
+Kerap berlaku di browser HP — dialog kebenaran Google tersekat. Cuba ikut turutan:
+
+1. Benarkan **popup** dan **third-party cookies** untuk `colab.research.google.com`
+2. Chrome HP: menu (⋮) → tandakan **Desktop site** → refresh → cuba semula
+3. Masih gagal → set `GUNA_DRIVE = False` dalam cell 3
+
+Tanpa Drive, training tetap jalan penuh; cuma output masuk `/content` dan hilang bila
+sesi tamat. Cell 10 akan kesan keadaan ni sendiri, zip adapter, dan ingatkan kau ambil
+ia sebelum sesi mati — atau push terus ke Hugging Face kalau `HF_TOKEN` diisi.
+Untuk 8B / 2 epoch (~2 jam), satu sesi biasanya cukup.
+
 ---
 
 ## Menala perangai selepas training
