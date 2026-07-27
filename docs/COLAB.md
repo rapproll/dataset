@@ -6,6 +6,32 @@ Buka di Colab → `Runtime` → `Change runtime type` → **T4 GPU** → jalanka
 
 ---
 
+## Sebelum mula: repo ni private
+
+Tak payah download fail satu-satu — notebook clone sendiri dalam Colab. Tapi
+`git clone` biasa akan **gagal** selagi repo ni private. Pilih satu:
+
+| Cara | Buat apa | Bila guna |
+|---|---|---|
+| **A. Jadikan repo public** | GitHub → Settings → General → Danger Zone → Change visibility → Public. Biar `GH_TOKEN` kosong | paling senang; dataset ni tiada apa-apa rahsia |
+| **B. Kekal private + token** | Buat PAT di github.com/settings/tokens (skop `repo`), isi dalam `GH_TOKEN` di cell 4 | kalau kau nak repo tetap tertutup |
+| **C. Upload manual** | Set `MUAT_NAIK_MANUAL = True`, upload `train.jsonl` + `valid.jsonl` | kalau tak nak sentuh token langsung |
+
+Cara A juga membolehkan kau buka notebook terus di Colab tanpa muat naik:
+
+```
+https://colab.research.google.com/github/rapproll/dataset/blob/claude/custom-ai-finetuning-dataset-p914e3/notebooks/volsline_train_colab.ipynb
+```
+
+Kalau repo kekal private, muat turun `notebooks/volsline_train_colab.ipynb` dari
+GitHub dan upload ke Colab (`File` → `Upload notebook`) — sekali sahaja.
+
+Nota: `default_branch` repo ni ialah `claude/custom-ai-finetuning-dataset-p914e3`
+(itu satu-satunya branch setakat ni), dan cell 4 memang clone branch tu secara
+eksplisit. Kalau kau merge ke `main` nanti, tukar `BRANCH` dalam cell 4.
+
+---
+
 ## Pilih saiz model
 
 Dataset ni kecil dan pendek (purata 181 token, maksimum ~1,020), jadi hampir semua
