@@ -1,0 +1,77 @@
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "gravesl:aura",
+      "basic_render_parameters": {
+        "material": "particles_alpha",
+        "texture": "textures/gravesl/particles/orb"
+      }
+    },
+    "components": {
+      "minecraft:emitter_local_space": {
+        "position": false,
+        "rotation": false,
+        "velocity": false
+      },
+      "minecraft:emitter_rate_instant": {
+        "num_particles": 1
+      },
+      "minecraft:emitter_lifetime_once": {
+        "active_time": 0.05
+      },
+      "minecraft:particle_lifetime_expression": {
+        "max_lifetime": "v.life"
+      },
+      "minecraft:emitter_shape_point": {
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "direction": [
+          "v.dir.x",
+          "v.dir.y",
+          "v.dir.z"
+        ]
+      },
+      "minecraft:particle_initial_speed": "v.speed",
+      "minecraft:particle_motion_dynamic": {
+        "linear_acceleration": [
+          0,
+          "v.gravity",
+          0
+        ],
+        "linear_drag_coefficient": 1.4
+      },
+      "minecraft:particle_appearance_billboard": {
+        "size": [
+          "v.size",
+          "v.size"
+        ],
+        "facing_camera_mode": "rotate_xyz",
+        "uv": {
+          "texture_width": 32,
+          "texture_height": 32,
+          "uv": [
+            0,
+            0
+          ],
+          "uv_size": [
+            32,
+            32
+          ]
+        }
+      },
+      "minecraft:particle_appearance_tinting": {
+        "color": [
+          "v.color.r",
+          "v.color.g",
+          "v.color.b",
+          "1.0 - (v.particle_age / v.particle_lifetime)"
+        ]
+      },
+      "minecraft:particle_appearance_lighting": {}
+    }
+  }
+}

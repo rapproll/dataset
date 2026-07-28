@@ -1,0 +1,73 @@
+{
+  "namespace": "gravesl_ui",
+
+  "settings": {
+    "$gravesl_size|default": [ 34, 34 ],
+    "$gravesl_alpha|default": 1.0,
+    "$gravesl_layer|default": 30,
+    "$gravesl_anchor|default": "right_middle",
+    "$gravesl_skill1_xy|default": [ -6, -44 ],
+    "$gravesl_skill2_xy|default": [ -6, 0 ],
+    "$gravesl_ultimate_xy|default": [ -6, 44 ]
+  },
+
+  "face": {
+    "type": "image",
+    "size": [ "100%", "100%" ],
+    "texture": "$face_texture",
+    "alpha": "$gravesl_alpha"
+  },
+
+  "skill_button@common.button": {
+    "size": "$gravesl_size",
+    "anchor_from": "$gravesl_anchor",
+    "anchor_to": "$gravesl_anchor",
+    "offset": "$button_xy",
+    "layer": "$gravesl_layer",
+    "focus_enabled": false,
+    "sound_name": "random.click",
+    "sound_volume": 0.4,
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "$button_action",
+        "mapping_type": "pressed"
+      }
+    ],
+    "controls": [
+      { "default@gravesl_ui.face": { "$face_texture": "$tex_normal" } },
+      { "hover@gravesl_ui.face": { "$face_texture": "$tex_normal" } },
+      { "pressed@gravesl_ui.face": { "$face_texture": "$tex_pressed" } }
+    ]
+  },
+
+  "skill_panel@gravesl_ui.settings": {
+    "type": "panel",
+    "controls": [
+      {
+        "gravesl_skill1@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_skill1_xy",
+          "$button_action": "button.slot_7",
+          "$tex_normal": "textures/gravesl/ui/btn_skill1",
+          "$tex_pressed": "textures/gravesl/ui/btn_skill1_pressed"
+        }
+      },
+      {
+        "gravesl_skill2@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_skill2_xy",
+          "$button_action": "button.slot_8",
+          "$tex_normal": "textures/gravesl/ui/btn_skill2",
+          "$tex_pressed": "textures/gravesl/ui/btn_skill2_pressed"
+        }
+      },
+      {
+        "gravesl_ultimate@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_ultimate_xy",
+          "$button_action": "button.slot_9",
+          "$tex_normal": "textures/gravesl/ui/btn_ultimate",
+          "$tex_pressed": "textures/gravesl/ui/btn_ultimate_pressed"
+        }
+      }
+    ]
+  }
+}
