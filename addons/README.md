@@ -100,6 +100,8 @@ vanilla dan merusak seluruh UI game.
 
 ## Daftar senjata
 
+![11 senjata dan damage-nya](dist/roster.png)
+
 Semua unbreakable (tidak ada component `minecraft:durability` sama sekali).
 
 | # | Senjata | DMG | Mobility | Skill 1 | Skill 2 | Ultimate |

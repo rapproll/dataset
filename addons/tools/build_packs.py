@@ -297,6 +297,27 @@ def glyph_sheet():
     sheet.save(os.path.join(out, "glyph_E1.png"))
 
 
+def roster_preview():
+    """Contact sheet of all eleven weapons for the README. Not shipped inside the packs."""
+    cell, cols, label_h = 176, 6, 30
+    rows = (len(WEAPONS) + cols - 1) // cols
+    sheet = Image.new("RGBA", (cell * cols, (cell + label_h) * rows), (20, 20, 28, 255))
+    d = ImageDraw.Draw(sheet)
+    for i, (wid, name, colour, damage, element, lore) in enumerate(WEAPONS):
+        cx, cy = (i % cols) * cell, (i // cols) * (cell + label_h)
+        icon = Image.open(
+            os.path.join(RP, "textures/gravesl/weapons", wid + "_icon.png")
+        ).convert("RGBA")
+        icon = icon.resize((cell - 16, cell - 16), Image.NEAREST)
+        sheet.alpha_composite(icon, (cx + 8, cy + 4))
+        accent = ELEMENT_RGB.get(element, (255, 235, 190))
+        d.text((cx + 8, cy + cell + 2), name, fill=accent + (255,))
+        d.text((cx + 8, cy + cell + 14), "DMG %d" % damage, fill=(180, 180, 200, 255))
+    out = os.path.abspath(os.path.join(ADDON, "..", "dist"))
+    os.makedirs(out, exist_ok=True)
+    sheet.save(os.path.join(out, "roster.png"))
+
+
 def pack_icons():
     """A shared 256px pack icon: the main weapon over a dark ember background."""
     s = 256
@@ -341,7 +362,11 @@ def main():
     button_art()
     glyph_sheet()
     pack_icons()
-    print("manifests, %d items, lang, ui art, glyphs and pack icons written" % len(WEAPONS))
+    roster_preview()
+    print(
+        "manifests, %d items, lang, ui art, glyphs, pack icons and roster preview written"
+        % len(WEAPONS)
+    )
 
 
 if __name__ == "__main__":
