@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_sumpah_firaun"
+        "textures": {
+          "default": "gravesl_sumpah_firaun"
+        }
       },
       "minecraft:display_name": {
         "value": "§g§lSumpah Firaun"

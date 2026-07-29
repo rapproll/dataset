@@ -96,11 +96,15 @@ export function warn(player) {
     "§6§lGRAVE SL §fby §crap",
     "§c⚠ Addon ini memakai PARTICLE SPAMMING berat.",
     "§7  Kalau device kamu kurang tahan, §fjangan dipaksa§7.",
-    "§7  Turunkan efek: §f/scoreboard players set @s gravesl_fx 2",
+    "§7  Turunkan efek: §f/gravesl:fx 2",
     "§7  (§f0§7 = penuh, §f1§7 = sedang, §f2§7 = rendah, §f3§7 = minimum)",
     "§8§m                                                      ",
-    "§b Skill: tekan tombol di layar, atau pilih §fslot hotbar 7 / 8 / 9§b.",
-    "§b Mobility: §fjongkok lalu lompat§b (Wardenlier: §fshift 2x cepat§b).",
+    "§b Skill 1  §7tombol 1 di layar §8/ §fklik kanan",
+    "§b Skill 2  §7tombol 2 di layar §8/ §fjongkok + klik kanan",
+    "§b Ultimate §7tombol 3 di layar §8/ §flompat + klik kanan",
+    "§b Mobility §7§fjongkok lalu lompat §8(Wardenlier: §fshift 2x cepat§8)",
+    "§7 Hotbar tidak dipakai sama sekali — inventori kamu tetap penuh.",
+    "§7 Panduan lengkap: §f/gravesl:help",
     "§8§m                                                      ",
   ];
   try {

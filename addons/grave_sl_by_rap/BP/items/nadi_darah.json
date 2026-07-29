@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_nadi_darah"
+        "textures": {
+          "default": "gravesl_nadi_darah"
+        }
       },
       "minecraft:display_name": {
         "value": "§c§lNadi Darah"

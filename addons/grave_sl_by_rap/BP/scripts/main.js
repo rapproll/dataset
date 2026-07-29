@@ -3,33 +3,47 @@
  *
  * How a HUD button becomes a skill
  * --------------------------------
- * JSON UI has no way to call a script, so each custom button asks the game to select a hotbar
- * slot (7, 8 or 9).  This loop notices the selection change, fires the matching ability, and
- * immediately puts the player back on the slot that holds their weapon - so on screen it just
- * looks like the button ran the skill.  Pressing 7/8/9 on a keyboard works exactly the same
- * way, which is what makes the skills usable without touch controls.
+ * JSON UI cannot call a script. What it *can* do is send the game's own input actions, and a
+ * script can observe those. So each custom button sends `button.use` together with a
+ * different modifier, and the script reads the combination:
+ *
+ *   button 1   use                          ->  skill 1
+ *   button 2   sneak + use                  ->  skill 2
+ *   button 3   jump + use                   ->  ultimate
+ *
+ * Nothing touches the inventory, which matters on a server where players need all nine
+ * hotbar slots. The same combinations work by hand: right click, shift + right click, and
+ * jump + right click (or look up + right click, for anyone who cannot do both at once).
+ *
+ * `CONFIG.hotbarFallback` re-enables the old slot 7/8/9 channel if a future version ever
+ * breaks the button mappings.
  */
 
 import { EquipmentSlot, system, world } from "@minecraft/server";
 import { CONFIG } from "./config.js";
 import * as CD from "./lib/cooldown.js";
 import * as HUD from "./lib/hud.js";
+import * as FX from "./lib/fx.js";
 import { readMobilityInput } from "./lib/mobility.js";
+import { guardBoundary, releaseAll } from "./lib/cutscene.js";
+import { registerCommands, stats, note } from "./lib/debug.js";
 import { WEAPONS, passiveAura, weaponFor } from "./weapons.js";
 
-/** Per player scratch state. Rebuilt on demand, so a reload never leaves stale entries. */
 const states = new Map();
 
 function stateOf(player) {
   let st = states.get(player.id);
   if (!st) {
     st = {
-      homeSlot: null, // last slot we saw holding a legendary weapon
       lastSlot: player.selectedSlotIndex,
+      homeSlot: null,
       wasSneaking: false,
       wasOnGround: true,
       jumpLatch: false,
       lastSneakTick: 0,
+      lastJumpTick: -100,
+      lastUseTick: -100,
+      mobilityLockUntil: 0,
       warned: false,
       hitCount: 0,
       lastHitTick: 0,
@@ -40,7 +54,7 @@ function stateOf(player) {
   return st;
 }
 
-function heldWeapon(player) {
+export function heldWeapon(player) {
   try {
     const eq = player.getComponent("minecraft:equippable");
     const item = eq?.getEquipment(EquipmentSlot.Mainhand);
@@ -60,24 +74,73 @@ function weaponInSlot(player, slot) {
   }
 }
 
-/** Runs an ability if it is off cooldown, otherwise tells the player how long is left. */
-function fire(player, weapon, ability) {
+/** Runs an ability if it is off cooldown, otherwise reports the wait. */
+export function fire(player, weapon, ability, { ignoreCooldown = false } = {}) {
   const fn = weapon[ability];
-  if (typeof fn !== "function") return;
+  if (typeof fn !== "function") return false;
   const key = CD.abilityKey(weapon.id, ability);
   const left = CD.remaining(player, key);
-  if (left > 0) {
+  if (left > 0 && !ignoreCooldown) {
     HUD.notReady(player, weapon.names[ability] ?? ability, left);
-    return;
+    return false;
   }
-  CD.start(player, key, weapon.cooldowns[ability] ?? CONFIG.cooldowns[ability]);
+  if (!ignoreCooldown) {
+    CD.start(player, key, weapon.cooldowns[ability] ?? CONFIG.cooldowns[ability]);
+  }
+  stateOf(player).mobilityLockUntil = system.currentTick + CONFIG.triggers.mobilityLockoutTicks;
+  stats.casts.set(`${weapon.id}/${ability}`, (stats.casts.get(`${weapon.id}/${ability}`) ?? 0) + 1);
   try {
     fn(player);
+    note(`${player.name} cast ${weapon.id}.${ability}`);
+    return true;
   } catch (err) {
-    // a failed skill must never take the whole tick loop with it
-    HUD.say(player, "§cSkill gagal dijalankan.");
-    console.warn(`[gravesl] ${weapon.id}.${ability} failed: ${err}`);
+    stats.errors.push(`${weapon.id}.${ability}: ${err}`);
+    HUD.say(player, "§cSkill gagal — cek /gravesl:diag");
+    console.warn(`[gravesl] ${weapon.id}.${ability} failed: ${err}\n${err?.stack ?? ""}`);
+    return false;
   }
+}
+
+/** Decides which skill a `use` action means, from the modifiers held at that moment. */
+function abilityForUse(player, st) {
+  const tick = system.currentTick;
+  if (player.isSneaking === true) return "skill2";
+  if (tick - st.lastJumpTick <= CONFIG.triggers.jumpLatchTicks) return "ultimate";
+  let pitch = 0;
+  try {
+    pitch = player.getRotation().x;
+  } catch {
+    /* keep 0 */
+  }
+  if (pitch <= CONFIG.triggers.lookUpPitch) return "ultimate";
+  return "skill1";
+}
+
+function onUse(player) {
+  const weapon = heldWeapon(player);
+  if (!weapon) return;
+  const st = stateOf(player);
+  const tick = system.currentTick;
+  if (tick - st.lastUseTick < CONFIG.triggers.useCooldownTicks) return;
+  st.lastUseTick = tick;
+  stats.uses++;
+  fire(player, weapon, abilityForUse(player, st));
+}
+
+world.afterEvents.itemUse.subscribe((ev) => {
+  if (!ev.source || ev.source.typeId !== "minecraft:player") return;
+  onUse(ev.source);
+});
+
+// aiming at a block routes the interaction here instead of to itemUse
+try {
+  world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+    if (!ev.player) return;
+    if (ev.itemStack && !ev.itemStack.typeId.startsWith("gravesl:")) return;
+    onUse(ev.player);
+  });
+} catch {
+  note("playerInteractWithBlock unavailable on this version");
 }
 
 /* ------------------------------------------------------------------ basic attack */
@@ -95,16 +158,15 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
 
   const target = ev.hitEntity;
 
-  // hit combos (Wardenlier: every third hit calls down lightning)
   if (weapon.hitCombo && weapon.onComboHit) {
-    if (tick - st.lastHitTick > 100) st.hitCount = 0; // combo lapses after 5s
+    if (tick - st.lastHitTick > 100) st.hitCount = 0;
     st.lastHitTick = tick;
-    st.hitCount++;
-    if (st.hitCount >= weapon.hitCombo) {
+    if (++st.hitCount >= weapon.hitCombo) {
       st.hitCount = 0;
       try {
         weapon.onComboHit(player, target);
       } catch (err) {
+        stats.errors.push(`${weapon.id}.onComboHit: ${err}`);
         console.warn(`[gravesl] ${weapon.id}.onComboHit failed: ${err}`);
       }
     }
@@ -113,6 +175,7 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
   try {
     weapon.basic(player, target);
   } catch (err) {
+    stats.errors.push(`${weapon.id}.basic: ${err}`);
     console.warn(`[gravesl] ${weapon.id}.basic failed: ${err}`);
   }
 });
@@ -120,9 +183,16 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
 /* ------------------------------------------------------------------ main loop */
 
 system.runInterval(() => {
+  const tick = system.currentTick;
   for (const player of world.getAllPlayers()) {
     const st = stateOf(player);
+
+    // nobody walks into a running ultimate
+    if (guardBoundary(player)) continue;
+
     const weapon = heldWeapon(player);
+    const input = readMobilityInput(player, st);
+    if (input.jumpPressed) st.lastJumpTick = tick;
 
     if (weapon) {
       st.homeSlot = player.selectedSlotIndex;
@@ -132,39 +202,12 @@ system.runInterval(() => {
         HUD.warn(player);
       }
 
-      const input = readMobilityInput(player, st);
-      const trigger = weapon.mobilityTrigger ?? "sneakJump";
-      if (input[trigger]) fire(player, weapon, "mobility");
-      // the double shift weapons keep sneak+jump as a second way in
-      else if (trigger !== "sneakJump" && input.sneakJump) fire(player, weapon, "mobility");
-    } else {
-      // still poll inputs so the double shift timer does not go stale
-      readMobilityInput(player, st);
-    }
-
-    /* --- HUD button channel: a slot change into 7/8/9 is a skill press --- */
-    const slot = player.selectedSlotIndex;
-    if (slot !== st.lastSlot) {
-      const ability = CONFIG.triggerSlots[slot];
-      const home = st.homeSlot;
-      if (ability && home !== null && home !== slot) {
-        const homeWeapon = weaponInSlot(player, home);
-        if (homeWeapon) {
-          try {
-            player.selectedSlotIndex = home; // hand the weapon straight back
-          } catch {
-            /* ignore */
-          }
-          fire(player, homeWeapon, ability);
-          st.lastSlot = home;
-          continue;
-        }
+      if (tick >= st.mobilityLockUntil) {
+        const trigger = weapon.mobilityTrigger ?? "sneakJump";
+        if (input[trigger]) fire(player, weapon, "mobility");
+        else if (trigger !== "sneakJump" && input.sneakJump) fire(player, weapon, "mobility");
       }
-      st.lastSlot = slot;
-    }
 
-    if (weapon) {
-      const tick = system.currentTick;
       if (tick % CONFIG.hud.refreshTicks === 0) HUD.render(player, weapon);
       if (tick % CONFIG.passiveAuraTicks === 0) {
         try {
@@ -174,31 +217,45 @@ system.runInterval(() => {
         }
       }
     }
+
+    /* optional fallback channel: hotbar slots 7/8/9 */
+    if (CONFIG.hotbarFallback) {
+      const slot = player.selectedSlotIndex;
+      if (slot !== st.lastSlot) {
+        const ability = CONFIG.hotbarSlots[slot];
+        const home = st.homeSlot;
+        if (ability && home !== null && home !== slot && weaponInSlot(player, home)) {
+          const homeWeapon = weaponInSlot(player, home);
+          try {
+            player.selectedSlotIndex = home;
+          } catch {
+            /* ignore */
+          }
+          fire(player, homeWeapon, ability);
+          st.lastSlot = home;
+          continue;
+        }
+        st.lastSlot = slot;
+      }
+    }
   }
 }, 1);
 
 /* ------------------------------------------------------------------ housekeeping */
 
-world.afterEvents.playerLeave.subscribe((ev) => {
-  states.delete(ev.playerId);
-});
+world.afterEvents.playerLeave.subscribe((ev) => states.delete(ev.playerId));
 
 world.afterEvents.playerSpawn.subscribe((ev) => {
   if (!ev.initialSpawn) return;
-  const st = stateOf(ev.player);
-  st.warned = false;
+  stateOf(ev.player).warned = false;
 });
 
-// create the effects-level objective up front so /scoreboard players set just works
+registerCommands({ heldWeapon, fire, stateOf, weapons: WEAPONS });
+
 system.run(() => {
-  try {
-    if (!world.scoreboard.getObjective(CONFIG.fxObjective)) {
-      world.scoreboard.addObjective(CONFIG.fxObjective, "Grave SL FX level");
-    }
-  } catch {
-    /* objective already exists */
-  }
-  console.log(
-    `[gravesl] grave sl by rap loaded - ${Object.keys(WEAPONS).length} legendary weapons`
+  releaseAll(); // a reload mid cutscene must not leave anyone frozen
+  console.warn(
+    `[gravesl] grave sl by rap loaded - ${Object.keys(WEAPONS).length} weapons, ` +
+      `${FX.allParticleIds().length} vanilla particle ids, cutscene radius ${CONFIG.cutscene.radius}`
   );
 });

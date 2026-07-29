@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_kalabeku"
+        "textures": {
+          "default": "gravesl_kalabeku"
+        }
       },
       "minecraft:display_name": {
         "value": "§b§lKalabeku"

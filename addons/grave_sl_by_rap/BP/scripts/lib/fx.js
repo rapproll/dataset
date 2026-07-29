@@ -1,73 +1,143 @@
 /**
- * Particle and sound kit.
+ * Particle and sound kit - vanilla particles only.
  *
- * All six gravesl:* particles are greyscale and take their colour from Molang variables, so
- * one definition covers every element.  Everything here is fire-and-forget: a bad particle id
- * or a chunk that is not loaded must never take a skill down with it, so each spawn is
- * guarded.
+ * The first version shipped custom particle definitions tinted through Molang variables.
+ * Bedrock rejected the vector variables (`unable to find member variable .x`), so every
+ * effect now uses stock Minecraft particle ids. No custom particle files, no Molang.
+ *
+ * Each element gets its own palette, which is what makes eleven weapons look different
+ * while sharing the same shape helpers (ring, dome, spiral, beam, column, burst).
+ *
+ * Spawns are guarded and every failure is counted, so `/gravesl:diag` can report exactly
+ * which particle id a given Minecraft version refused.
  */
 
-import { MolangVariableMap, system, world } from "@minecraft/server";
+import { system } from "@minecraft/server";
 import { CONFIG } from "../config.js";
 import * as V from "./vec.js";
 
-let densityOverride = null;
+/** particle id -> how many times it failed to spawn. Read by the diagnostics command. */
+export const spawnFailures = new Map();
+export const spawnCounts = new Map();
 
-/** Reads the player's gravesl_fx score, if they set one, and folds it into the density. */
+let densityOverride = null;
+const fxLevels = new Map(); // playerId -> 0..3
+
+export function setFxLevel(playerId, level) {
+  fxLevels.set(playerId, Math.max(0, Math.min(CONFIG.fxLevelMultiplier.length - 1, level | 0)));
+}
+
+export function getFxLevel(playerId) {
+  return fxLevels.get(playerId) ?? 0;
+}
+
 export function densityFor(player) {
   let mult = CONFIG.particleDensity;
   if (densityOverride !== null) mult *= densityOverride;
-  try {
-    const obj = world.scoreboard.getObjective(CONFIG.fxObjective);
-    if (obj) {
-      const score = obj.getScore(player);
-      if (typeof score === "number") {
-        const table = CONFIG.fxLevelMultiplier;
-        mult *= table[Math.max(0, Math.min(table.length - 1, score))];
-      }
-    }
-  } catch {
-    /* no objective, no participant - full density */
-  }
-  return mult;
+  return mult * CONFIG.fxLevelMultiplier[getFxLevel(player?.id)];
 }
 
-/** Scales a particle count by the caster's density setting, always leaving at least one. */
+/** Scales a particle count by the caster's FX level, always leaving at least one. */
 export function scale(count, player) {
-  const n = Math.round(count * (player ? densityFor(player) : CONFIG.particleDensity));
-  return Math.max(1, n);
+  return Math.max(1, Math.round(count * densityFor(player)));
 }
 
-function vars({ color, size = 0.3, dir, speed = 0, life = 0.8, gravity = 0 }) {
-  const mv = new MolangVariableMap();
-  mv.setColorRGB("color", {
-    red: color[0],
-    green: color[1],
-    blue: color[2],
-  });
-  mv.setFloat("size", size);
-  mv.setFloat("speed", speed);
-  mv.setFloat("life", life);
-  mv.setFloat("gravity", gravity);
-  mv.setVector3("dir", dir ?? { x: 0, y: 1, z: 0 });
-  return mv;
-}
+/* ------------------------------------------------------------------ palettes */
 
-/** Spawns one of our tintable particles. Never throws. */
-export function p(dim, id, loc, opts) {
-  try {
-    dim.spawnParticle(id, loc, vars(opts));
-  } catch {
-    /* unloaded chunk or out of world bounds */
-  }
-}
+/**
+ * Per element particle sets. `mote` is the workhorse used in rings and spirals, `spark` is
+ * the sharper accent, `heavy` is reserved for impacts, `emitter` is a one-shot vanilla
+ * emitter, and `ground` is what settles on the floor.
+ */
+export const PALETTE = {
+  fire: {
+    mote: "minecraft:basic_flame_particle",
+    spark: "minecraft:lava_particle",
+    heavy: "minecraft:mobflame_single",
+    emitter: "minecraft:huge_explosion_emitter",
+    ground: "minecraft:campfire_smoke_particle",
+  },
+  sculk: {
+    mote: "minecraft:sculk_soul_particle",
+    spark: "minecraft:sculk_charge_pop_particle",
+    heavy: "minecraft:soul_particle",
+    emitter: "minecraft:sonic_explosion",
+    ground: "minecraft:basic_smoke_particle",
+  },
+  ice: {
+    mote: "minecraft:snowflake_particle",
+    spark: "minecraft:basic_crit_particle",
+    heavy: "minecraft:ice_evaporation_emitter",
+    emitter: "minecraft:ice_evaporation_emitter",
+    ground: "minecraft:water_splash_particle",
+  },
+  thunder: {
+    mote: "minecraft:electric_spark_particle",
+    spark: "minecraft:basic_crit_particle",
+    heavy: "minecraft:critical_hit_emitter",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:basic_smoke_particle",
+  },
+  holy: {
+    mote: "minecraft:totem_particle",
+    spark: "minecraft:endrod",
+    heavy: "minecraft:enchanting_table_particle",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:villager_happy",
+  },
+  poison: {
+    mote: "minecraft:villager_happy",
+    spark: "minecraft:villager_angry",
+    heavy: "minecraft:basic_smoke_particle",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:campfire_smoke_particle",
+  },
+  blood: {
+    mote: "minecraft:basic_crit_particle",
+    spark: "minecraft:critical_hit_emitter",
+    heavy: "minecraft:redstone_ore_dust_particle",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:basic_smoke_particle",
+  },
+  sand: {
+    mote: "minecraft:basic_smoke_particle",
+    spark: "minecraft:campfire_smoke_particle",
+    heavy: "minecraft:basic_crit_particle",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:campfire_smoke_particle",
+  },
+  nature: {
+    mote: "minecraft:villager_happy",
+    spark: "minecraft:endrod",
+    heavy: "minecraft:basic_smoke_particle",
+    emitter: "minecraft:large_explosion",
+    ground: "minecraft:villager_happy",
+  },
+  cosmic: {
+    mote: "minecraft:endrod",
+    spark: "minecraft:enchanting_table_particle",
+    heavy: "minecraft:portal_reverse_particle",
+    emitter: "minecraft:huge_explosion_emitter",
+    ground: "minecraft:basic_smoke_particle",
+  },
+  demon: {
+    mote: "minecraft:soul_particle",
+    spark: "minecraft:dragon_breath_fire",
+    heavy: "minecraft:basic_flame_particle",
+    emitter: "minecraft:huge_explosion_emitter",
+    ground: "minecraft:campfire_smoke_particle",
+  },
+};
 
-/** Spawns a vanilla particle by id. Never throws. */
-export function vanilla(dim, id, loc) {
+/* ------------------------------------------------------------------ raw spawn */
+
+/** Spawns a vanilla particle. Never throws; failures are counted for diagnostics. */
+export function p(dim, id, loc) {
   try {
     dim.spawnParticle(id, loc);
+    spawnCounts.set(id, (spawnCounts.get(id) ?? 0) + 1);
   } catch {
-    /* unknown id on this version, or unloaded chunk */
+    spawnFailures.set(id, (spawnFailures.get(id) ?? 0) + 1);
   }
 }
 
@@ -75,113 +145,94 @@ export function sound(dim, id, loc, volume = 1, pitch = 1) {
   try {
     dim.playSound(id, loc, { volume, pitch });
   } catch {
-    /* unknown sound id */
+    /* unknown sound id on this version */
   }
 }
 
-/* ------------------------------------------------------------------ shapes */
+/* ------------------------------------------------------------------ shapes
+ * Every shape takes the element's palette so the caller reads as
+ *   FX.ring(dim, at, 8, FX.scale(40, player), pal.mote)
+ */
 
-/** A flat ring of dust at a fixed height. */
-export function ring(dim, center, radius, count, opts) {
+export function ring(dim, center, radius, count, id, { y = 0, phase = 0 } = {}) {
   const n = Math.max(4, Math.round(count));
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * V.TAU + (opts.phase ?? 0);
-    p(dim, opts.id ?? "gravesl:dust", V.onCircle(center, radius, a, opts.y ?? 0), opts);
+    p(dim, id, V.onCircle(center, radius, (i / n) * V.TAU + phase, y));
   }
 }
 
-/** A ring whose particles fly outward - reads as a shockwave. */
-export function shockRing(dim, center, radius, count, opts) {
+/** Two counter-rotating rings; reads much better than a single flat circle. */
+export function doubleRing(dim, center, radius, count, id, phase = 0) {
+  ring(dim, center, radius, count / 2, id, { y: 0.15, phase });
+  ring(dim, center, radius * 0.82, count / 2, id, { y: 0.9, phase: -phase });
+}
+
+export function spiral(dim, base, radius, height, turns, count, id, phase = 0) {
   const n = Math.max(6, Math.round(count));
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * V.TAU;
-    const at = V.onCircle(center, radius, a, opts.y ?? 0.2);
-    p(dim, opts.id ?? "gravesl:spark", at, {
-      ...opts,
-      dir: { x: Math.cos(a), y: 0.05, z: Math.sin(a) },
-      speed: opts.speed ?? 1.4,
+    const t = i / n;
+    p(dim, id, V.onCircle(base, radius * (1 - t * 0.3), t * V.TAU * turns + phase, t * height));
+  }
+}
+
+export function dome(dim, center, radius, count, id) {
+  const n = Math.max(8, Math.round(count));
+  for (let i = 0; i < n; i++) {
+    const theta = Math.random() * V.TAU;
+    const phi = Math.acos(1 - Math.random());
+    p(dim, id, {
+      x: center.x + radius * Math.sin(phi) * Math.cos(theta),
+      y: center.y + radius * Math.cos(phi),
+      z: center.z + radius * Math.sin(phi) * Math.sin(theta),
     });
   }
 }
 
-/** A rising helix. `turns` full rotations over `height` blocks. */
-export function spiral(dim, base, radius, height, turns, count, opts) {
+export function beam(dim, from, dir, length, id, step = 0.4) {
+  const d = V.norm(dir);
+  for (let t = 0; t < length; t += step) p(dim, id, V.add(from, V.mul(d, t)));
+}
+
+export function column(dim, base, height, count, id, radius = 0.5) {
+  const n = Math.max(4, Math.round(count));
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    p(dim, id, V.onCircle(base, radius * (1 - t * 0.35), Math.random() * V.TAU, t * height));
+  }
+}
+
+export function burst(dim, center, count, id, spread = 1.4) {
+  const n = Math.max(4, Math.round(count));
+  for (let i = 0; i < n; i++) {
+    p(dim, id, V.add(center, V.mul(V.norm(V.randomInSphere(1)), Math.random() * spread)));
+  }
+}
+
+/** Filled disc on the floor - the "arena marker" look. */
+export function disc(dim, center, radius, count, id, y = 0.15) {
   const n = Math.max(6, Math.round(count));
   for (let i = 0; i < n; i++) {
-    const t = i / n;
-    const a = t * V.TAU * turns + (opts.phase ?? 0);
-    p(dim, opts.id ?? "gravesl:aura", V.onCircle(base, radius * (1 - t * 0.25), a, t * height), opts);
+    const r = radius * Math.sqrt(Math.random());
+    p(dim, id, V.onCircle(center, r, Math.random() * V.TAU, y));
   }
 }
 
-/** A hollow dome of particles. */
-export function dome(dim, center, radius, count, opts) {
-  const n = Math.max(8, Math.round(count));
+/** A wall of particles across the caster's facing - used for cleaves and shockwaves. */
+export function wall(dim, center, dir, width, height, count, id) {
+  const side = V.right2d(dir);
+  const n = Math.max(6, Math.round(count));
   for (let i = 0; i < n; i++) {
-    const u = Math.random();
-    const theta = Math.random() * V.TAU;
-    const phi = Math.acos(1 - u); // upper hemisphere only
-    p(
-      dim,
-      opts.id ?? "gravesl:dust",
-      {
-        x: center.x + radius * Math.sin(phi) * Math.cos(theta),
-        y: center.y + radius * Math.cos(phi),
-        z: center.z + radius * Math.sin(phi) * Math.sin(theta),
-      },
-      opts
-    );
+    const u = (i / n - 0.5) * width;
+    p(dim, id, {
+      x: center.x + side.x * u,
+      y: center.y + Math.random() * height,
+      z: center.z + side.z * u,
+    });
   }
 }
 
-/** A straight line of particles from `from` along `dir`. */
-export function beam(dim, from, dir, length, opts) {
-  const step = opts.step ?? 0.45;
-  const d = V.norm(dir);
-  for (let t = 0; t < length; t += step) {
-    p(dim, opts.id ?? "gravesl:spark", V.add(from, V.mul(d, t)), { ...opts, dir: d });
-  }
-}
-
-/** A vertical column, used for judgement pillars and hell gates. */
-export function column(dim, base, height, count, opts) {
-  const n = Math.max(4, Math.round(count));
-  for (let i = 0; i < n; i++) {
-    const t = i / n;
-    const a = Math.random() * V.TAU;
-    const r = (opts.radius ?? 0.45) * (1 - t * 0.4);
-    p(dim, opts.id ?? "gravesl:aura", V.onCircle(base, r, a, t * height), opts);
-  }
-}
-
-/** An outward burst from a point. */
-export function burst(dim, center, count, opts) {
-  const n = Math.max(4, Math.round(count));
-  for (let i = 0; i < n; i++) {
-    const d = V.norm(V.randomInSphere(1));
-    p(dim, opts.id ?? "gravesl:spark", center, { ...opts, dir: d, speed: opts.speed ?? 1.2 });
-  }
-}
-
-/** A single bright flash. Cheap; use it to punctuate every activation. */
-export function flash(dim, loc, color, size = 2.2, life = 0.45) {
-  p(dim, "gravesl:flash", loc, { color, size, life });
-}
-
-/** A flat scorch decal on the ground. */
-export function scorch(dim, loc, color, size = 1.4, life = 1.6) {
-  p(dim, "gravesl:scorch", loc, { color, size, life });
-}
-
-/** A slowly turning rune plate, for ritual circles. */
-export function rune(dim, loc, color, size = 2.5, life = 1.2) {
-  p(dim, "gravesl:rune", loc, { color, size, life });
-}
-
-/**
- * The signature "arc of the blade" swing trail: a short crescent in front of the attacker.
- */
-export function slashArc(player, color, radius = 2.6, count = 22) {
+/** The crescent swing trail in front of the attacker. */
+export function slashArc(player, id, radius = 2.6, count = 20) {
   const dim = player.dimension;
   const base = player.location;
   const dir = V.forward2d(player);
@@ -190,39 +241,38 @@ export function slashArc(player, color, radius = 2.6, count = 22) {
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1 || 1);
     const a = yaw - 1.05 + t * 2.1;
-    const at = {
+    p(dim, id, {
       x: base.x + Math.cos(a) * radius,
-      y: base.y + 1.1 + Math.sin(t * Math.PI) * 0.55,
+      y: base.y + 1.05 + Math.sin(t * Math.PI) * 0.6,
       z: base.z + Math.sin(a) * radius,
-    };
-    p(dim, "gravesl:spark", at, {
-      color,
-      size: 0.42,
-      life: 0.3,
-      dir: { x: Math.cos(a), y: 0, z: Math.sin(a) },
-      speed: 0.35,
     });
   }
 }
 
 /**
- * Runs `fn(step, total)` once per `every` ticks for `total` steps. Used by every skill that
+ * Runs `fn(step, total)` every `every` ticks for `total` steps. Used by every skill that
  * plays out over time. Returns a cancel function.
  */
 export function overTime(total, every, fn) {
   let step = 0;
-  let handle = system.runInterval(() => {
+  const handle = system.runInterval(() => {
     try {
       fn(step, total);
     } catch {
-      /* the caster may have left, or a chunk unloaded mid effect */
+      /* caster gone or chunk unloaded mid effect */
     }
     if (++step >= total) system.clearRun(handle);
   }, every);
   return () => system.clearRun(handle);
 }
 
-/** For debugging / integration tests. */
 export function setDensityOverride(value) {
   densityOverride = value;
+}
+
+/** Every particle id this module can emit - used by the validator and the diag command. */
+export function allParticleIds() {
+  const ids = new Set();
+  for (const pal of Object.values(PALETTE)) for (const id of Object.values(pal)) ids.add(id);
+  return [...ids];
 }

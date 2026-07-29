@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_lorong_kosmos"
+        "textures": {
+          "default": "gravesl_lorong_kosmos"
+        }
       },
       "minecraft:display_name": {
         "value": "§d§lLorong Kosmos"

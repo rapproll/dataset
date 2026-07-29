@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_prahara_agni"
+        "textures": {
+          "default": "gravesl_prahara_agni"
+        }
       },
       "minecraft:display_name": {
         "value": "§6§lPrahara Agni"

@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_guntur_wisesa"
+        "textures": {
+          "default": "gravesl_guntur_wisesa"
+        }
       },
       "minecraft:display_name": {
         "value": "§e§lGuntur Wisesa"

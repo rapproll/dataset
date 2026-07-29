@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_murka_iblis"
+        "textures": {
+          "default": "gravesl_murka_iblis"
+        }
       },
       "minecraft:display_name": {
         "value": "§5§lMurka Iblis"

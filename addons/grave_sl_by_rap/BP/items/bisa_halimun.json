@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_bisa_halimun"
+        "textures": {
+          "default": "gravesl_bisa_halimun"
+        }
       },
       "minecraft:display_name": {
         "value": "§a§lBisa Halimun"

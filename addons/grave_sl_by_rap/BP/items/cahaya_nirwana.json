@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_cahaya_nirwana"
+        "textures": {
+          "default": "gravesl_cahaya_nirwana"
+        }
       },
       "minecraft:display_name": {
         "value": "§f§lCahaya Nirwana"

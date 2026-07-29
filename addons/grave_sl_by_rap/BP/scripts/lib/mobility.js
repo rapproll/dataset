@@ -123,7 +123,7 @@ export function readMobilityInput(player, state) {
     jumpPressed = state.wasOnGround === true && vy > 0.08;
   }
 
-  const result = { sneakJump: false, doubleSneak: false };
+  const result = { sneakJump: false, doubleSneak: false, jumpPressed };
 
   if (sneaking && jumpPressed && !state.jumpLatch) {
     result.sneakJump = true;

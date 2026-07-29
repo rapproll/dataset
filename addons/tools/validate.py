@@ -19,6 +19,37 @@ RP = os.path.join(ADDON, "RP")
 sys.path.insert(0, HERE)
 from weapon_meta import WEAPONS  # noqa: E402
 
+# Particle ids known to exist in Bedrock. Anything the scripts spawn has to be in here, so a
+# typo shows up in CI instead of as a silently missing effect in game.
+VANILLA_PARTICLES = {
+    "minecraft:basic_flame_particle",
+    "minecraft:basic_smoke_particle",
+    "minecraft:basic_crit_particle",
+    "minecraft:critical_hit_emitter",
+    "minecraft:campfire_smoke_particle",
+    "minecraft:huge_explosion_emitter",
+    "minecraft:large_explosion",
+    "minecraft:lava_particle",
+    "minecraft:mobflame_single",
+    "minecraft:snowflake_particle",
+    "minecraft:ice_evaporation_emitter",
+    "minecraft:electric_spark_particle",
+    "minecraft:sculk_soul_particle",
+    "minecraft:sculk_charge_pop_particle",
+    "minecraft:soul_particle",
+    "minecraft:sonic_explosion",
+    "minecraft:totem_particle",
+    "minecraft:heart_particle",
+    "minecraft:villager_happy",
+    "minecraft:villager_angry",
+    "minecraft:endrod",
+    "minecraft:enchanting_table_particle",
+    "minecraft:portal_reverse_particle",
+    "minecraft:dragon_breath_fire",
+    "minecraft:redstone_ore_dust_particle",
+    "minecraft:water_splash_particle",
+}
+
 problems = []
 notes = []
 
@@ -62,7 +93,7 @@ def check_items():
             problems.append("%s damage is %s, expected %s" % (wid, comps.get("minecraft:damage"), damage))
         if damage < 6:
             problems.append("%s damage %d is below the legendary floor of 6" % (wid, damage))
-        icon = comps["minecraft:icon"]["texture"]
+        icon = comps["minecraft:icon"]["textures"]["default"]
         if icon not in tex:
             problems.append("%s icon key %s is not in item_texture.json" % (wid, icon))
         else:
@@ -122,24 +153,33 @@ def check_attachables(item_ids):
 
 
 def check_particles():
-    defined = set()
-    for name in os.listdir(os.path.join(RP, "particles")):
-        data = load(os.path.join(RP, "particles", name))["particle_effect"]["description"]
-        defined.add(data["identifier"])
-        rel = data["basic_render_parameters"]["texture"] + ".png"
-        if not os.path.exists(os.path.join(RP, rel)):
-            problems.append("particle %s texture missing: %s" % (name, rel))
+    """The pack ships no particle files any more: every effect uses a vanilla particle id.
 
+    Bedrock rejected the Molang vector variables the custom definitions relied on
+    (`unable to find member variable .x`), so the whole custom particle layer was removed.
+    This check makes sure it stays removed and that the ids the scripts spawn are real.
+    """
+    if os.path.isdir(os.path.join(RP, "particles")):
+        problems.append("RP/particles exists again; effects must use vanilla particle ids only")
+
+    src_dir = os.path.join(BP, "scripts")
     used = set()
-    for root, _dirs, files in os.walk(os.path.join(BP, "scripts")):
+    for root, _dirs, files in os.walk(src_dir):
         for name in files:
             if not name.endswith(".js"):
                 continue
             src = open(os.path.join(root, name), encoding="utf-8").read()
-            used.update(re.findall(r'"(gravesl:[a-z_]+)"', src))
-    for ident in used - defined:
-        problems.append("scripts spawn undefined particle %s" % ident)
-    notes.append("custom particles: %s" % ", ".join(sorted(defined)))
+            used.update(re.findall(r'"(minecraft:[a-z_0-9]+(?:particle|emitter|explosion))"', src))
+            # `gravesl:` also prefixes item ids and command names, so only flag the ones
+            # actually handed to a particle spawn
+            leftovers = set(re.findall(r'(?:spawnParticle|FX\.p)\(\s*\w+,\s*"(gravesl:[a-z_]+)"', src))
+            for bad in sorted(leftovers):
+                problems.append("script still spawns removed custom particle %s" % bad)
+
+    unknown = sorted(used - VANILLA_PARTICLES)
+    for ident in unknown:
+        problems.append("particle id not in the known vanilla list: %s" % ident)
+    notes.append("vanilla particle ids referenced: %d" % len(used))
 
 
 def check_weapons_script():
@@ -184,23 +224,45 @@ def check_ui():
             problems.append("_ui_defs lists a missing file: %s" % rel)
     buttons = load(os.path.join(RP, "ui/gravesl_buttons.json"))
     panel = buttons["skill_panel@gravesl_ui.settings"]
-    actions = []
+
+    # each button sends `use` plus a modifier; the script reads the combination, so the
+    # inventory is never touched
+    expected = [
+        ["button.use"],
+        ["button.sneak", "button.use"],
+        ["button.jump", "button.use"],
+    ]
+    got = []
     for ctrl in panel["controls"]:
         spec = list(ctrl.values())[0]
-        actions.append(spec["$button_action"])
+        got.append([m["to_button_id"] for m in spec["$button_mappings"]])
+        for m in spec["$button_mappings"]:
+            if m["from_button_id"] != "button.menu_select":
+                problems.append("button mapping must come from button.menu_select: %s" % m)
         for key in ("$tex_normal", "$tex_pressed"):
             if not os.path.exists(os.path.join(RP, spec[key] + ".png")):
                 problems.append("button texture missing: %s" % spec[key])
-    expected = ["button.slot_7", "button.slot_8", "button.slot_9"]
-    if actions != expected:
-        problems.append("button actions %s, expected %s" % (actions, expected))
+    if got != expected:
+        problems.append("button mappings %s, expected %s" % (got, expected))
 
-    # the script side has to listen on the slots the buttons select
+    # buttons must sit on the left, per the request
+    anchor = panel.get("$gravesl_anchor|default") or buttons["settings"]["$gravesl_anchor|default"]
+    if "left" not in anchor:
+        problems.append("skill buttons are anchored %s, they should be on the left" % anchor)
+    for key in ("$gravesl_skill1_xy", "$gravesl_skill2_xy", "$gravesl_ultimate_xy"):
+        if buttons["settings"][key + "|default"][0] < 0:
+            problems.append("%s has a negative x, which pushes it off the left edge" % key)
+
+    # and the script has to actually read the use action
+    main = open(os.path.join(BP, "scripts/main.js"), encoding="utf-8").read()
+    if "afterEvents.itemUse" not in main:
+        problems.append("main.js does not subscribe to itemUse, so the buttons do nothing")
+    for ability in ("skill1", "skill2", "ultimate"):
+        if '"%s"' % ability not in main:
+            problems.append("main.js never resolves a use into %s" % ability)
     cfg = open(os.path.join(BP, "scripts/config.js"), encoding="utf-8").read()
-    slots = re.search(r"triggerSlots: \{(.*?)\}", cfg, re.S).group(1)
-    for slot, ability in ((6, "skill1"), (7, "skill2"), (8, "ultimate")):
-        if not re.search(r"%d:\s*\"%s\"" % (slot, ability), slots):
-            problems.append("config triggerSlots is missing %d -> %s" % (slot, ability))
+    if "hotbarFallback: false" not in cfg:
+        problems.append("hotbarFallback should default to off; the hotbar must stay free")
 
     if os.path.exists(os.path.join(RP, "ui/_global_variables.json")):
         problems.append(

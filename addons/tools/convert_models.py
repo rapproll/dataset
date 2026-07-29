@@ -15,10 +15,21 @@ Conversion notes
 Java item models live in a 0..16 space whose origin is a block corner, and their face UVs
 are also expressed in 0..16 regardless of the real texture size.  Bedrock geometry uses
 `origin` (minimum corner) + `size`, pixel UVs, and puts the bone pivot wherever we say.
-So per element:
 
-    origin = [from.x - 8, from.y - grip_y, from.z - 8]
+Axes
+----
+Java *block/item* models use absolute world axes.  Bedrock geometry uses the same axes an
+entity model does, and an entity model is drawn with a 180 degree yaw flip relative to the
+world - you can see it in the player skeleton, whose rightArm sits at x=-5 in both editions.
+So Bedrock X and Z both point the opposite way to a Java item model:
+
+    origin = [ center_x - to.x , from.y - grip_y , center_z - to.z ]
     size   = to - from
+
+That is a 180 degree rotation, not a mirror, so the weapon keeps its handedness - but the
+faces swap in pairs (north<->south, east<->west) and rotations about X and Z change sign.
+Getting this wrong is what makes a converted weapon sit backwards in the hand.
+
     uv     = [u1 * tex/16, v1 * tex/16]          (per face)
     uv_size= [(u2-u1) * tex/16, (v2-v1) * tex/16]  (negative flips, which Bedrock honours)
 
@@ -40,6 +51,17 @@ JAVA_TEX = os.path.join(REF, "assets/minecraft/textures")
 
 NS = "gravesl"
 FACES = ["north", "south", "east", "west", "up", "down"]
+
+# X and Z flip between a Java item model and Bedrock geometry, so each face lands on the
+# opposite side of the cube.
+FACE_SWAP = {
+    "north": "south",
+    "south": "north",
+    "east": "west",
+    "west": "east",
+    "up": "up",
+    "down": "down",
+}
 
 # Cube-less copy of the player skeleton.  Bedrock feeds the holder's animated transforms into
 # attachable bones with these names, which is what makes the weapon follow the arm.
@@ -109,7 +131,8 @@ def convert_geometry(weapon_id, model, tex_w, tex_h, grip_frac):
             # Bedrock will not render a zero-thickness cube; give it a sliver instead.
             size = [s if s > 0 else 0.01 for s in size]
         cube = {
-            "origin": [round(f[0] - cx, 5), round(f[1] - grip_y, 5), round(f[2] - cz, 5)],
+            # X and Z are flipped: the minimum corner in Bedrock space comes from `to`
+            "origin": [round(cx - t[0], 5), round(f[1] - grip_y, 5), round(cz - t[2], 5)],
             "size": size,
         }
         uv = {}
@@ -120,7 +143,7 @@ def convert_geometry(weapon_id, model, tex_w, tex_h, grip_frac):
             if data.get("rotation"):
                 dropped_faces += 1  # Bedrock per-face UV has no rotation field
             u1, v1, u2, v2 = data["uv"]
-            uv[face] = {
+            uv[FACE_SWAP[face]] = {
                 "uv": [round(u1 * sx, 4), round(v1 * sy, 4)],
                 "uv_size": [round((u2 - u1) * sx, 4), round((v2 - v1) * sy, 4)],
             }
@@ -129,10 +152,11 @@ def convert_geometry(weapon_id, model, tex_w, tex_h, grip_frac):
         rot = el.get("rotation")
         if rot and rot.get("angle"):
             o = rot["origin"]
-            cube["pivot"] = [round(o[0] - cx, 5), round(o[1] - grip_y, 5), round(o[2] - cz, 5)]
+            cube["pivot"] = [round(cx - o[0], 5), round(o[1] - grip_y, 5), round(cz - o[2], 5)]
             axis = {"x": 0, "y": 1, "z": 2}[rot["axis"]]
             r = [0, 0, 0]
-            r[axis] = rot["angle"]
+            # the 180 degree yaw flip conjugates the rotation: X and Z change sign, Y does not
+            r[axis] = rot["angle"] * (1 if axis == 1 else -1)
             cube["rotation"] = r
         cubes.append(cube)
 

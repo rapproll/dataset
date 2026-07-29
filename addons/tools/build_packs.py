@@ -102,7 +102,9 @@ def items():
                     },
                 },
                 "components": {
-                    "minecraft:icon": {"texture": "%s_%s" % (NS, wid)},
+                    # the 1.21 schema wants a `textures` map here; the older `texture` string is
+                    # rejected outright, which leaves the item with no icon at all
+                    "minecraft:icon": {"textures": {"default": "%s_%s" % (NS, wid)}},
                     "minecraft:display_name": {"value": "§%s§l%s" % (colour, name)},
                     "minecraft:max_stack_size": 1,
                     "minecraft:hand_equipped": True,

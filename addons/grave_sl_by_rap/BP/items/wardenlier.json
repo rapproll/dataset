@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_wardenlier"
+        "textures": {
+          "default": "gravesl_wardenlier"
+        }
       },
       "minecraft:display_name": {
         "value": "§3§lWardenlier"

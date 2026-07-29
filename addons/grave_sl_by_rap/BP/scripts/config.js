@@ -1,25 +1,36 @@
 /**
  * grave sl by rap - tunables.
  *
- * Everything a player might reasonably want to change lives here.  Cooldowns are in ticks
- * (20 ticks = 1 second).
+ * Cooldowns and durations are in ticks (20 ticks = 1 second).
  */
 
 export const CONFIG = {
   /**
-   * Custom HUD buttons cannot talk to scripts directly, so each button asks the game to
-   * select a hotbar slot and the script reads that as a signal, then puts the weapon back.
-   * Slot index 6/7/8 are the hotbar keys 7/8/9.
+   * How skills are triggered.
    *
-   * Keep your weapon in hotbar slots 1-6 and these three slots act purely as skill buttons.
+   * The default channel costs nothing from the inventory: the three HUD buttons send the
+   * game's own `use` action, each with a different modifier held at the same time, and the
+   * script reads that combination.
+   *
+   *   skill 1    use                     (tap / right click)
+   *   skill 2    sneak + use
+   *   ultimate   jump + use, or look up (pitch <= -55) + use
+   *   mobility   sneak + jump
+   *
+   * If the buttons ever stop reaching the script on a future version, flip `hotbarFallback`
+   * on: selecting hotbar slot 7/8/9 then fires skill 1/2/ultimate and the script hands the
+   * weapon straight back. Off by default because it takes over three hotbar keys.
    */
-  triggerSlots: {
-    6: "skill1",
-    7: "skill2",
-    8: "ultimate",
+  triggers: {
+    lookUpPitch: -55,
+    jumpLatchTicks: 6, // a button press sends jump and use in the same frame
+    useCooldownTicks: 4, // debounce, touch controls can fire use twice
+    mobilityLockoutTicks: 6, // stops a button's jump from also firing the dash
   },
+  hotbarFallback: false,
+  hotbarSlots: { 6: "skill1", 7: "skill2", 8: "ultimate" },
 
-  /** Default cooldowns, in ticks. Individual weapons may override them. */
+  /** Default cooldowns, in ticks. Individual weapons override them. */
   cooldowns: {
     mobility: 100, // 5s
     skill1: 240, // 12s
@@ -27,40 +38,44 @@ export const CONFIG = {
     ultimate: 900, // 45s
   },
 
+  /** Ultimate cutscenes. */
+  cutscene: {
+    enabled: true,
+    radius: 40, // everything inside is locked down, outsiders cannot walk in
+    minPlayersFreeze: 0,
+  },
+
   /**
-   * Global particle multiplier. 1 = the full show this addon was designed around.
-   * A player can lower it in game without editing files:
-   *   /scoreboard objectives add gravesl_fx dummy
-   *   /scoreboard players set @s gravesl_fx 2      (0 = full, 1 = medium, 2 = low, 3 = minimum)
+   * Global particle multiplier. Level 0 is the full show this addon was designed around.
+   * Change it in game with `/gravesl:fx 2`.
    */
   particleDensity: 1.0,
   fxLevelMultiplier: [1.0, 0.6, 0.32, 0.15],
-  fxObjective: "gravesl_fx",
 
   /** Basic (left click) attack: every weapon hits an area, not just the target. */
   basicAttack: {
     radius: 3.6,
-    splashFactor: 0.45, // fraction of the weapon's damage dealt to everything else nearby
+    splashFactor: 0.45,
     cooldownTicks: 8,
   },
 
   /** How long terrain skills keep their blocks before the original blocks come back. */
   terrain: {
-    maxBlocksPerTick: 220, // spread big edits over several ticks so the server keeps up
-    lavaDuration: 240, // 12s
+    maxBlocksPerTick: 220,
+    lavaDuration: 240,
     cageDuration: 240,
-    hardBlockLimit: 6000, // safety net, never edit more than this in one cast
+    hardBlockLimit: 6000,
   },
 
   /** Mobility dash. */
   dash: {
     ticks: 7,
     speedPerTick: 0.92,
-    doubleSneakWindow: 12, // ticks allowed between the two shifts of a double shift
+    doubleSneakWindow: 12,
   },
 
   /** How often the idle glow around a held weapon is drawn. Raise it to calm things down. */
-  passiveAuraTicks: 3,
+  passiveAuraTicks: 4,
 
   /** HUD readout above the hotbar. */
   hud: {
@@ -70,6 +85,9 @@ export const CONFIG = {
 
   /** Show the performance warning the first time a player holds a legendary weapon. */
   showWarning: true,
+
+  /** Extra logging to the content log, readable with /gravesl:diag. */
+  debug: true,
 };
 
 /** Entity types the skills should never target. */

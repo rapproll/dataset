@@ -21,6 +21,7 @@ export const log = {
   messages: [],
   knockbacks: [],
   warnings: [],
+  permissions: [],
 };
 
 export function resetLog() {
@@ -230,6 +231,15 @@ export class Player extends Entity {
       getButtonState: () => ButtonState.Released,
       getMovementVector: () => ({ x: 0, y: 0 }),
     };
+    this.permissions = { Movement: true, Camera: true };
+    this.inputPermissions = {
+      setPermissionCategory: (cat, on) => {
+        if (typeof cat !== "string") throw new Error("permission category must be a string");
+        this.permissions[cat] = on;
+        log.permissions.push({ player: this.id, cat, on });
+      },
+      isPermissionCategoryEnabled: (cat) => this.permissions[cat] !== false,
+    };
   }
   sendMessage(text) {
     if (typeof text !== "string") throw new Error("sendMessage needs a string");
@@ -291,6 +301,22 @@ class Scheduler {
 
 export const system = new Scheduler();
 
+export const registeredCommands = new Map();
+system.beforeEvents = {
+  startup: {
+    subscribe: (fn) =>
+      fn({
+        customCommandRegistry: {
+          registerCommand: (def, handler) => {
+            if (!def.name.includes(":")) throw new Error(`command ${def.name} needs a namespace`);
+            if (def.enums) throw new Error("custom command enums are not allowed");
+            registeredCommands.set(def.name, { def, handler });
+          },
+        },
+      }),
+  },
+};
+
 const objectives = new Map();
 
 export const world = {
@@ -308,6 +334,8 @@ export const world = {
     entityHitEntity: { subscribe: (fn) => (world._hit = fn) },
     playerLeave: { subscribe: (fn) => (world._leave = fn) },
     playerSpawn: { subscribe: (fn) => (world._spawn = fn) },
+    itemUse: { subscribe: (fn) => (world._itemUse = fn) },
+    playerInteractWithBlock: { subscribe: (fn) => (world._interact = fn) },
   },
   beforeEvents: {},
 };

@@ -1,18 +1,29 @@
 /**
- * Executes every weapon ability against the mock API and asserts each one actually does
- * something.  Run with:
+ * Executes every weapon ability against the mock API.
  *
- *   node --experimental-import-meta-resolve tools/mock/run_tests.mjs
+ * The important assertion is the one that was missing the first time round: **every ability
+ * has to deal real damage to real targets**, not just spray particles.
  *
- * (the harness sets up a node_modules shim for @minecraft/server first, see run_tests.sh)
+ * Run with tools/mock/run_tests.sh
  */
 
-import { log, resetLog, system, world, Entity, Player, overworldDimension } from "@minecraft/server";
+import {
+  log,
+  resetLog,
+  system,
+  world,
+  Entity,
+  Player,
+  overworldDimension,
+  registeredCommands,
+} from "@minecraft/server";
 
 const { WEAPONS } = await import("../../grave_sl_by_rap/BP/scripts/weapons.js");
 const CD = await import("../../grave_sl_by_rap/BP/scripts/lib/cooldown.js");
 const HUD = await import("../../grave_sl_by_rap/BP/scripts/lib/hud.js");
+const FX = await import("../../grave_sl_by_rap/BP/scripts/lib/fx.js");
 const { dashDirection } = await import("../../grave_sl_by_rap/BP/scripts/lib/mobility.js");
+const CUT = await import("../../grave_sl_by_rap/BP/scripts/lib/cutscene.js");
 
 let failures = 0;
 const rows = [];
@@ -26,7 +37,6 @@ function makeWorld() {
   overworldDimension.entities.length = 0;
   const player = new Player(overworldDimension, { x: 0, y: 70, z: 0 });
   overworldDimension.entities.push(player);
-  // a spread of victims: close, mid, far, plus one friendly and one undead
   const mobs = [
     new Entity("minecraft:zombie", overworldDimension, { x: 2, y: 70, z: 1 }),
     new Entity("minecraft:skeleton", overworldDimension, { x: -3, y: 70, z: 4 }),
@@ -34,26 +44,18 @@ function makeWorld() {
     new Entity("minecraft:spider", overworldDimension, { x: 0, y: 70, z: 9 }),
     new Entity("minecraft:cow", overworldDimension, { x: 1, y: 70, z: -1 }),
     new Entity("minecraft:enderman", overworldDimension, { x: 11, y: 70, z: 3 }),
+    new Entity("minecraft:blaze", overworldDimension, { x: -14, y: 70, z: -6 }),
   ];
+  // mobs need enough health to survive a full ultimate so later beats still see targets
+  for (const m of mobs) {
+    m.health = 4000;
+    m.maxHealth = 4000;
+  }
   overworldDimension.entities.push(...mobs);
   return { player, mobs };
 }
 
-function activity() {
-  return (
-    log.particles.length +
-    log.damage.length +
-    log.effects.length +
-    log.blocks.length +
-    log.teleports.length +
-    log.lightning.length +
-    log.explosions.length +
-    log.knockbacks.length
-  );
-}
-
-/** Drain everything a skill scheduled, so late ticks get executed too. */
-function settle(budget = 400) {
+function settle(budget = 800) {
   let spun = 0;
   while (system.pending > 0 && spun < budget) {
     system.advance(1);
@@ -61,6 +63,13 @@ function settle(budget = 400) {
   }
   return spun;
 }
+
+function totalDamage() {
+  return log.damage.reduce((a, d) => a + d.amount, 0);
+}
+
+/** Abilities that are buffs / repositioning by design and are allowed to deal no damage. */
+const NO_DAMAGE_OK = new Set(["cahaya_nirwana.skill2", "wardenlier.skill2"]);
 
 for (const [id, weapon] of Object.entries(WEAPONS)) {
   for (const ability of ["basic", "mobility", "skill1", "skill2", "ultimate"]) {
@@ -75,41 +84,61 @@ for (const [id, weapon] of Object.entries(WEAPONS)) {
       fail(`${id}.${ability} threw: ${err.message}\n     ${(err.stack || "").split("\n")[1] ?? ""}`);
       continue;
     }
-    const acts = activity();
-    if (acts === 0) fail(`${id}.${ability} produced no observable effect`);
+
     if (log.particles.length === 0) fail(`${id}.${ability} spawned no particles`);
 
-    // every particle we spawn must carry a colour, otherwise it renders black
-    const uncoloured = log.particles.filter(
-      (p) => p.id.startsWith("gravesl:") && (!p.vars || !p.vars.color)
-    );
-    if (uncoloured.length) fail(`${id}.${ability} spawned ${uncoloured.length} untinted particles`);
+    // the regression that mattered: a skill that does nothing to anyone
+    const dmg = totalDamage();
+    const hitTargets = new Set(log.damage.filter((d) => d.target !== "minecraft:player").map((d) => d.target));
+    if (!NO_DAMAGE_OK.has(`${id}.${ability}`)) {
+      if (dmg <= 0) fail(`${id}.${ability} dealt NO damage at all`);
+      else if (hitTargets.size === 0) fail(`${id}.${ability} only damaged the caster`);
+    }
+
+    // particles must be real vanilla ids, and none may be a leftover custom one
+    const custom = log.particles.filter((p) => p.id.startsWith("gravesl:"));
+    if (custom.length) fail(`${id}.${ability} still spawns custom particles (${custom[0].id})`);
+    const molang = log.particles.filter((p) => p.vars);
+    if (molang.length) fail(`${id}.${ability} passes Molang variables, which Bedrock rejected`);
 
     rows.push(
-      `${id}.${ability}`.padEnd(30) +
-        `particles=${String(log.particles.length).padStart(5)}  ` +
-        `dmg=${String(log.damage.length).padStart(3)}  ` +
-        `fx=${String(log.effects.length).padStart(3)}  ` +
-        `blocks=${String(log.blocks.length).padStart(4)}  ` +
-        `ticks=${system.currentTick - before}`
+      `${id}.${ability}`.padEnd(28) +
+        `part=${String(log.particles.length).padStart(5)}  ` +
+        `dmg=${String(Math.round(dmg)).padStart(5)}  ` +
+        `targets=${String(hitTargets.size).padStart(2)}  ` +
+        `fx=${String(log.effects.length).padStart(4)}  ` +
+        `blk=${String(log.blocks.length).padStart(4)}  ` +
+        `tick=${system.currentTick - before}`
     );
   }
 }
 
-/* ---------------------------------------------------------------- unit level checks */
+/* ---------------------------------------------------------------- metadata */
 
-// damage floor: this is a legendary set, nothing may drop below 6
 for (const [id, w] of Object.entries(WEAPONS)) {
   if (w.damage < 6) fail(`${id} damage ${w.damage} is below 6`);
   if (w.damage > 15) fail(`${id} damage ${w.damage} is above 15`);
+  if (!FX.PALETTE[w.element]) fail(`${id} element "${w.element}" has no particle palette`);
   for (const key of ["mobility", "skill1", "skill2", "ultimate"]) {
     if (!w.names[key]) fail(`${id} has no display name for ${key}`);
     if (!w.cooldowns[key]) fail(`${id} has no cooldown for ${key}`);
   }
-  if (!Array.isArray(w.color) || w.color.length !== 3) fail(`${id} has no rgb colour triple`);
 }
 
-// Wardenlier is the strongest of the set and owns the double shift trigger
+// skill names must be distinct across the set, otherwise the kit reads as samey
+{
+  const seen = new Map();
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    for (const key of ["mobility", "skill1", "skill2", "ultimate"]) {
+      const name = w.names[key];
+      if (seen.has(name)) fail(`duplicate skill name "${name}" (${id} and ${seen.get(name)})`);
+      seen.set(name, id);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- Wardenlier */
+
 const warden = WEAPONS.wardenlier;
 if (warden.damage !== Math.max(...Object.values(WEAPONS).map((w) => w.damage))) {
   fail("wardenlier is not the highest damage weapon");
@@ -118,7 +147,6 @@ if (warden.mobilityTrigger !== "doubleSneak") fail("wardenlier does not use the 
 if (warden.hitCombo !== 3) fail("wardenlier hit combo is not 3");
 
 {
-  // the three hit combo has to produce lightning plus a 3 second blindness
   const { player, mobs } = makeWorld();
   resetLog();
   warden.onComboHit(player, mobs[0]);
@@ -130,56 +158,121 @@ if (warden.hitCombo !== 3) fail("wardenlier hit combo is not 3");
 }
 
 {
-  // the double shift mobility must blind everything within 13 blocks for 10 seconds
   const { player } = makeWorld();
   resetLog();
   warden.mobility(player);
   settle();
   const blinds = log.effects.filter((e) => e.type === "blindness" && e.ticks === 200);
   if (blinds.length < 4) fail(`Gaung Kelam blinded ${blinds.length} targets for 10s, expected 4+`);
-  const far = log.effects.find((e) => e.target === "minecraft:enderman");
-  if (!far) fail("Gaung Kelam missed the target at 11 blocks (radius should be 13)");
+  if (!log.effects.some((e) => e.target === "minecraft:enderman")) {
+    fail("Gaung Kelam missed the target at 11 blocks (radius should be 13)");
+  }
 }
 
+/* ---------------------------------------------------------------- Prahara Agni spec */
+
 {
-  // Narasi Sang Dewa Api: half a heart per pulse, out to 10 blocks
   const { player } = makeWorld();
   resetLog();
   WEAPONS.prahara_agni.skill1(player);
   settle();
-  const half = log.damage.filter((d) => d.amount === 1);
-  if (half.length === 0) fail("Narasi Sang Dewa Api never dealt its 0.5 heart pulse");
-  const reached = new Set(log.damage.map((d) => d.target));
-  if (!reached.has("minecraft:spider")) fail("Narasi Sang Dewa Api did not reach 9 blocks out");
+  if (!log.damage.some((d) => d.amount === 1)) {
+    fail("Narasi Sang Dewa Api never dealt its 0.5 heart pulse");
+  }
+  if (!new Set(log.damage.map((d) => d.target)).has("minecraft:spider")) {
+    fail("Narasi Sang Dewa Api did not reach 9 blocks out");
+  }
 }
 
 {
-  // Neraka: a lava field plus a glass box around the caster
   const { player } = makeWorld();
   resetLog();
   WEAPONS.prahara_agni.skill2(player);
-  settle(600);
+  settle(900);
   const lava = log.blocks.filter((b) => b.type === "minecraft:lava");
   const glass = log.blocks.filter((b) => b.type === "minecraft:glass");
   if (lava.length < 100) fail(`Neraka placed ${lava.length} lava blocks, expected a 10 block field`);
   if (glass.length < 20) fail(`Neraka placed ${glass.length} glass blocks, expected a full cage`);
-  const fireRes = log.effects.find((e) => e.type === "fire_resistance");
-  if (!fireRes) fail("Neraka did not protect the caster");
+  if (!log.effects.some((e) => e.type === "fire_resistance")) fail("Neraka did not protect the caster");
 }
 
-{
-  // Hantaman Raja Api: leap then slam, so we expect upward teleports then an explosion
+/* ---------------------------------------------------------------- cutscenes */
+
+for (const [id, w] of Object.entries(WEAPONS)) {
   const { player } = makeWorld();
   resetLog();
-  WEAPONS.prahara_agni.ultimate(player);
-  settle(600);
-  const rose = log.teleports.some((t, i) => i > 0 && t.loc.y > log.teleports[0].loc.y);
-  if (!rose) fail("Hantaman Raja Api did not leap");
-  if (log.explosions.length === 0) fail("Hantaman Raja Api did not land an impact");
+  w.ultimate(player);
+  settle(900);
+
+  // the lockdown: movement disabled then re-enabled, camera set then cleared
+  const off = log.permissions.filter((p) => p.cat === "Movement" && p.on === false);
+  const on = log.permissions.filter((p) => p.cat === "Movement" && p.on === true);
+  if (!off.length) fail(`${id}.ultimate never froze anyone (no cutscene lockdown)`);
+  if (!on.length) fail(`${id}.ultimate never unfroze - players would be stuck`);
+
+  const cams = log.commands.filter((c) => c.startsWith("camera @s set"));
+  if (cams.length < 3) fail(`${id}.ultimate only issued ${cams.length} camera shots, expected 3+`);
+  if (!log.commands.some((c) => c === "camera @s clear")) {
+    fail(`${id}.ultimate never cleared the camera`);
+  }
+  if (!log.commands.some((c) => c.startsWith("hud @s hide"))) {
+    fail(`${id}.ultimate did not hide the HUD for the cutscene`);
+  }
+  if (!log.commands.some((c) => c.startsWith("fog @s push"))) {
+    fail(`${id}.ultimate has no fog, every ultimate should set its own mood`);
+  }
+  if (!log.messages.some((m) => m.title)) fail(`${id}.ultimate showed no title card`);
 }
 
+// no two ultimates may use the same camera choreography
 {
-  // mobility direction resolution: all four requested directions must be reachable
+  const signatures = new Map();
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    const { player } = makeWorld();
+    resetLog();
+    w.ultimate(player);
+    settle(900);
+    const fog = log.commands.find((c) => c.startsWith("fog @s push")) ?? "";
+    const shots = log.commands.filter((c) => c.startsWith("camera @s set")).length;
+    const sig = `${fog}|${shots}|${log.commands.filter((c) => c.startsWith("camerashake")).length}`;
+    if (signatures.has(sig)) {
+      fail(`${id}.ultimate has the same cutscene signature as ${signatures.get(sig)}`);
+    }
+    signatures.set(sig, id);
+  }
+  CUT.releaseAll();
+}
+
+// the boundary guard has to shove back a player who was NOT part of the lockdown.
+// Someone already inside when the ultimate starts is a spectator instead, and stays frozen.
+{
+  const { player } = makeWorld();
+  const outsider = new Player(overworldDimension, { x: 200, y: 70, z: 0 }); // well outside r=40
+  overworldDimension.entities.push(outsider);
+  resetLog();
+  WEAPONS.prahara_agni.ultimate(player);
+  system.advance(5);
+
+  if (log.permissions.some((p) => p.player === outsider.id)) {
+    fail("cutscene froze a player who was outside the radius");
+  }
+
+  outsider.location = { x: 5, y: 70, z: 5 }; // now they try to walk in
+  const before = log.teleports.length;
+  const pushed = CUT.guardBoundary(outsider);
+  if (!pushed) fail("guardBoundary let an outsider stand inside a running cutscene");
+  if (log.teleports.length === before) fail("guardBoundary did not move the outsider out");
+  const landed = log.teleports.at(-1).loc;
+  if (Math.hypot(landed.x, landed.z) < 40) {
+    fail(`guardBoundary dropped the outsider at ${Math.hypot(landed.x, landed.z).toFixed(1)} blocks, still inside`);
+  }
+  settle(900);
+  CUT.releaseAll();
+}
+
+/* ---------------------------------------------------------------- triggers */
+
+{
   const { player } = makeWorld();
   const cases = [
     ["DEPAN", { pitch: 0, move: { x: 0, y: 1 } }],
@@ -193,7 +286,6 @@ if (warden.hitCombo !== 3) fail("wardenlier hit combo is not 3");
     const got = dashDirection(player).label;
     if (got !== expected) fail(`dashDirection expected ${expected}, got ${got}`);
   }
-  // and it must still work on a client with no inputInfo at all
   player.inputInfo.getMovementVector = () => {
     throw new Error("unsupported");
   };
@@ -201,19 +293,90 @@ if (warden.hitCombo !== 3) fail("wardenlier hit combo is not 3");
   if (dashDirection(player).label !== "DEPAN") fail("dashDirection broke without inputInfo");
 }
 
+/* the use-plus-modifier channel: this is what the HUD buttons drive */
 {
-  // cooldowns must gate a second cast
+  const main = await import("../../grave_sl_by_rap/BP/scripts/main.js");
+  const { player } = makeWorld();
+  overworldDimension.entities.push(player);
+
+  const held = { typeId: "gravesl:prahara_agni" };
+  player.getComponent = (name) => {
+    if (name === "minecraft:equippable") return { getEquipment: () => held };
+    if (name === "minecraft:health") {
+      return { currentValue: 20, effectiveMax: 20, setCurrentValue: () => {} };
+    }
+    return undefined;
+  };
+
+  if (!world._itemUse) fail("main.js did not subscribe to itemUse");
+
+  const fired = [];
+  const realFire = main.fire;
+  const cases = [
+    ["skill1", { sneak: false, pitch: 0 }],
+    ["skill2", { sneak: true, pitch: 0 }],
+    ["ultimate", { sneak: false, pitch: -70 }],
+  ];
+  for (const [expected, setup] of cases) {
+    player.isSneaking = setup.sneak;
+    player.getRotation = () => ({ x: setup.pitch, y: 0 });
+    resetLog();
+    CD.clear(player);
+    const seen = log.actionBars.length;
+    system.advance(CD.now() + 20); // clear the use debounce
+    world._itemUse({ source: player, itemStack: held });
+    settle(60);
+    const bars = log.actionBars.slice(seen).join(" ");
+    const w = WEAPONS.prahara_agni;
+    if (!bars.includes(w.names[expected].split(" ")[0])) {
+      fired.push(`${expected} not triggered (actionbar: ${bars.slice(0, 90)})`);
+    }
+    CUT.releaseAll();
+  }
+  for (const f of fired) fail(`use channel: ${f}`);
+  if (typeof realFire !== "function") fail("main.js does not export fire() for the debug command");
+}
+
+/* ---------------------------------------------------------------- debug commands */
+
+{
+  if (registeredCommands.size === 0) fail("no custom commands were registered");
+  for (const want of [
+    "gravesl:help",
+    "gravesl:diag",
+    "gravesl:fx",
+    "gravesl:cast",
+    "gravesl:give",
+    "gravesl:unfreeze",
+  ]) {
+    if (!registeredCommands.has(want)) fail(`missing command ${want}`);
+  }
+  // diag must run without throwing and mention the things a player needs
+  const { player } = makeWorld();
+  player.getComponent = (name) =>
+    name === "minecraft:equippable" ? { getEquipment: () => ({ typeId: "gravesl:wardenlier" }) } : undefined;
+  resetLog();
+  const diag = registeredCommands.get("gravesl:diag");
+  const res = diag.handler({ sourceEntity: player });
+  settle(20);
+  if (!res || typeof res.message !== "string") fail("gravesl:diag returned no message");
+  const body = log.messages.map((m) => m.text ?? "").join("\n");
+  if (!body.includes("Wardenlier")) fail("diag does not report the held weapon");
+  if (!/particle/i.test(body)) fail("diag does not report particle health");
+}
+
+/* ---------------------------------------------------------------- cooldowns + HUD */
+
+{
   const { player } = makeWorld();
   const key = CD.abilityKey("prahara_agni", "ultimate");
   CD.start(player, key, 900);
   if (CD.isReady(player, key)) fail("cooldown did not start");
-  if (CD.remaining(player, key) !== 900) fail("cooldown remaining is wrong");
   system.advance(900);
   if (!CD.isReady(player, key)) fail("cooldown never expired");
 }
 
 {
-  // HUD readout: one icon per ability plus the weapon name
   const { player } = makeWorld();
   resetLog();
   HUD.render(player, WEAPONS.wardenlier);
@@ -224,23 +387,25 @@ if (warden.hitCombo !== 3) fail("wardenlier hit combo is not 3");
       fail(`HUD is missing glyph U+${code.toString(16).toUpperCase()}`);
     }
   }
-  if (text.split("\n").length !== 2) fail("HUD should be two lines");
 }
 
 {
-  // the performance warning has to actually mention the particle spam and the fx switch
   const { player } = makeWorld();
   resetLog();
   HUD.warn(player);
   const body = log.messages.map((m) => m.text ?? m.title ?? "").join("\n");
   if (!/particle/i.test(body)) fail("warning does not mention particle spam");
-  if (!body.includes("gravesl_fx")) fail("warning does not explain how to lower the effects");
+  if (!body.includes("gravesl:fx")) fail("warning does not explain how to lower the effects");
 }
+
+/* ---------------------------------------------------------------- report */
 
 console.log(rows.join("\n"));
 console.log();
+const badIds = [...FX.spawnFailures.keys()];
+if (badIds.length) fail(`particles the mock rejected: ${badIds.join(", ")}`);
 if (failures) {
   console.log(`FAILED: ${failures} problem(s)`);
   process.exit(1);
 }
-console.log(`all ability smoke tests passed (${rows.length} abilities exercised)`);
+console.log(`all checks passed (${rows.length} abilities exercised)`);

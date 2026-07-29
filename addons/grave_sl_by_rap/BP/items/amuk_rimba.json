@@ -10,7 +10,9 @@
     },
     "components": {
       "minecraft:icon": {
-        "texture": "gravesl_amuk_rimba"
+        "textures": {
+          "default": "gravesl_amuk_rimba"
+        }
       },
       "minecraft:display_name": {
         "value": "§2§lAmuk Rimba"
