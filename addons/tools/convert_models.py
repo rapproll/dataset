@@ -281,16 +281,26 @@ def attachable(weapon_id):
     }
 
 
+# Hold pose. Position == rightItem's pivot, so the grip sits in the hand and the rotation
+# pivots around the grip itself.
+#
+# The blade runs along +Y in model space. Bedrock's arm bones swing forward on NEGATIVE X
+# (see animation.player.holding, which uses "-this * 0.5 - 18.0" on rightarm), which means a
+# child bone's +Y tips forward on POSITIVE X. The first build used -22 and the weapon leaned
+# backwards over the shoulder - in first person only the grip stayed on screen. Tilting
+# forward instead lays the blade diagonally across the view, the way vanilla holds items.
+POSE_THIRD_PERSON = [48, 90, 0]
+POSE_FIRST_PERSON = [72, 90, 0]
+
+
 def hold_animations(weapon_id, scale):
-    """Third/first person pose.  Position == rightItem's pivot, so the grip sits in the hand
-    and the rotation below pivots around the grip."""
     return {
         "animation.%s.%s.hold_third_person" % (NS, weapon_id): {
             "loop": True,
             "bones": {
                 "weapon": {
                     "position": HAND,
-                    "rotation": [-22, 90, 0],
+                    "rotation": POSE_THIRD_PERSON,
                     "scale": round(scale, 3),
                 }
             },
@@ -300,8 +310,8 @@ def hold_animations(weapon_id, scale):
             "bones": {
                 "weapon": {
                     "position": HAND,
-                    "rotation": [-12, 90, 0],
-                    "scale": round(scale * 0.8, 3),
+                    "rotation": POSE_FIRST_PERSON,
+                    "scale": round(scale * 0.62, 3),
                 }
             },
         },

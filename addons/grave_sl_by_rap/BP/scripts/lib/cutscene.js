@@ -17,6 +17,7 @@ import { system, world } from "@minecraft/server";
 import { CONFIG } from "../config.js";
 import * as V from "./vec.js";
 import { targetsAround } from "./combat.js";
+import * as POSE from "./pose.js";
 
 /** Casters with a cutscene in progress: casterId -> { origin, radius, endsAt, dimensionId } */
 const active = new Map();
@@ -98,7 +99,10 @@ function releasePlayer(player) {
 }
 
 export function releaseAll() {
-  for (const player of world.getAllPlayers()) releasePlayer(player);
+  for (const player of world.getAllPlayers()) {
+    releasePlayer(player);
+    POSE.clear(player); // a reload mid pose would otherwise leave the body stuck
+  }
   frozen.clear();
   active.clear();
 }
@@ -192,6 +196,7 @@ function applyShot(player, shot, ease) {
  *   fog      optional vanilla fog id pushed for the duration
  *   title    [big, small] shown at the start
  *   shots    [{ at, ease, shot(origin, facing, t) }]
+ *   poses    [{ at, pose }]  what the caster's body does, via /playanimation
  *   beats    [{ at, fn(caster, origin) }]  the actual damage and particles
  *   onEnd    optional cleanup
  */
@@ -214,6 +219,9 @@ export function cinematic(caster, spec) {
     }
     return;
   }
+
+  // the caster's body performs the ultimate: raise, dive, slam, and so on
+  POSE.sequence(caster, spec.poses ?? [], (fn, at) => system.runTimeout(fn, at));
 
   active.set(caster.id, {
     origin,
@@ -267,6 +275,7 @@ export function cinematic(caster, spec) {
   // and the guaranteed teardown
   system.runTimeout(() => {
     active.delete(caster.id);
+    POSE.clear(caster);
     for (const player of insiders) {
       if (!player.isValid) continue;
       if (spec.fog) run(player, "fog @s pop gravesl_cut");

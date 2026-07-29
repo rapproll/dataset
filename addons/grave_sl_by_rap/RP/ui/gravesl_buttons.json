@@ -18,20 +18,20 @@
     "alpha": "$gravesl_alpha"
   },
 
-  "skill_button@common.button": {
+  "face_panel": {
+    "type": "panel",
+    "size": [ "100%", "100%" ],
+    "controls": [ { "icon@gravesl_ui.face": {} } ]
+  },
+
+  "skill_button@common_buttons.light_content_button": {
     "size": "$gravesl_size",
     "anchor_from": "$gravesl_anchor",
     "anchor_to": "$gravesl_anchor",
     "offset": "$button_xy",
     "layer": "$gravesl_layer",
-    "sound_name": "random.click",
-    "sound_volume": 0.4,
-    "button_mappings": "$button_mappings",
-    "controls": [
-      { "default@gravesl_ui.face": { "$face_texture": "$tex_normal" } },
-      { "hover@gravesl_ui.face": { "$face_texture": "$tex_normal" } },
-      { "pressed@gravesl_ui.face": { "$face_texture": "$tex_pressed" } }
-    ]
+    "$button_content": "gravesl_ui.face_panel",
+    "$pressed_button_name": "$button_action"
   },
 
   "skill_panel@gravesl_ui.settings": {
@@ -40,53 +40,22 @@
       {
         "gravesl_skill1@gravesl_ui.skill_button": {
           "$button_xy": "$gravesl_skill1_xy",
-          "$tex_normal": "textures/gravesl/ui/btn_skill1",
-          "$tex_pressed": "textures/gravesl/ui/btn_skill1_pressed",
-          "$button_mappings": [
-            {
-              "from_button_id": "button.menu_select",
-              "to_button_id": "button.use",
-              "mapping_type": "pressed"
-            }
-          ]
+          "$button_action": "button.slot_7",
+          "$face_texture": "textures/gravesl/ui/btn_skill1"
         }
       },
       {
         "gravesl_skill2@gravesl_ui.skill_button": {
           "$button_xy": "$gravesl_skill2_xy",
-          "$tex_normal": "textures/gravesl/ui/btn_skill2",
-          "$tex_pressed": "textures/gravesl/ui/btn_skill2_pressed",
-          "$button_mappings": [
-            {
-              "from_button_id": "button.menu_select",
-              "to_button_id": "button.sneak",
-              "mapping_type": "pressed"
-            },
-            {
-              "from_button_id": "button.menu_select",
-              "to_button_id": "button.use",
-              "mapping_type": "pressed"
-            }
-          ]
+          "$button_action": "button.slot_8",
+          "$face_texture": "textures/gravesl/ui/btn_skill2"
         }
       },
       {
         "gravesl_ultimate@gravesl_ui.skill_button": {
           "$button_xy": "$gravesl_ultimate_xy",
-          "$tex_normal": "textures/gravesl/ui/btn_ultimate",
-          "$tex_pressed": "textures/gravesl/ui/btn_ultimate_pressed",
-          "$button_mappings": [
-            {
-              "from_button_id": "button.menu_select",
-              "to_button_id": "button.jump",
-              "mapping_type": "pressed"
-            },
-            {
-              "from_button_id": "button.menu_select",
-              "to_button_id": "button.use",
-              "mapping_type": "pressed"
-            }
-          ]
+          "$button_action": "button.slot_9",
+          "$face_texture": "textures/gravesl/ui/btn_ultimate"
         }
       }
     ]

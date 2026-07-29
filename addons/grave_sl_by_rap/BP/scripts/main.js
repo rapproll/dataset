@@ -195,7 +195,12 @@ system.runInterval(() => {
     if (input.jumpPressed) st.lastJumpTick = tick;
 
     if (weapon) {
-      st.homeSlot = player.selectedSlotIndex;
+      // Remember where the weapon lives, but never let a trigger slot become the home slot -
+      // otherwise a weapon parked in 7/8/9 would make the button channel compare a slot
+      // against itself and silently do nothing.
+      if (!CONFIG.buttonChannel.slots[player.selectedSlotIndex]) {
+        st.homeSlot = player.selectedSlotIndex;
+      }
 
       if (CONFIG.showWarning && !st.warned) {
         st.warned = true;
@@ -218,19 +223,20 @@ system.runInterval(() => {
       }
     }
 
-    /* optional fallback channel: hotbar slots 7/8/9 */
-    if (CONFIG.hotbarFallback) {
+    /* HUD button channel: a slot change into 7/8/9 while holding a weapon is a button press */
+    if (CONFIG.buttonChannel.enabled) {
       const slot = player.selectedSlotIndex;
       if (slot !== st.lastSlot) {
-        const ability = CONFIG.hotbarSlots[slot];
+        const ability = CONFIG.buttonChannel.slots[slot];
         const home = st.homeSlot;
-        if (ability && home !== null && home !== slot && weaponInSlot(player, home)) {
-          const homeWeapon = weaponInSlot(player, home);
+        const homeWeapon = ability && home !== null && home !== slot ? weaponInSlot(player, home) : null;
+        if (homeWeapon) {
           try {
-            player.selectedSlotIndex = home;
+            player.selectedSlotIndex = home; // hand the weapon back the same tick
           } catch {
             /* ignore */
           }
+          stats.buttonPresses++;
           fire(player, homeWeapon, ability);
           st.lastSlot = home;
           continue;

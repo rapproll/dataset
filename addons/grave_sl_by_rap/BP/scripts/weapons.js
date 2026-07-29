@@ -44,15 +44,18 @@ function pal(weapon) {
   return FX.PALETTE[weapon.element];
 }
 
-/** The flash + sound that opens every skill, so activations always read clearly. */
-function open(player, weapon, name, { sound = "mob.evocation_illager.prepare_attack" } = {}) {
+/**
+ * The flash + sound that opens every skill.
+ * The sound comes from the weapon's own set, so each blade is recognisable by ear alone.
+ */
+function open(player, weapon, name, { sound, pitch = 1 } = {}) {
   const dim = player.dimension;
   const at = V.add(player.location, { x: 0, y: 1, z: 0 });
   const p = pal(weapon);
   FX.p(dim, p.emitter, at);
   FX.burst(dim, at, FX.scale(30, player), p.spark, 2.0);
   FX.doubleRing(dim, player.location, 2.2, FX.scale(30, player), p.mote);
-  FX.sound(dim, sound, at, 1, 1);
+  FX.sound(dim, sound ?? weapon.sounds.cast, at, 1, pitch);
   HUD.cast(player, weapon, name);
 }
 
@@ -100,6 +103,7 @@ function areaSwing(player, weapon, target, perTarget, { radius, factor } = {}) {
   const dim = player.dimension;
   FX.slashArc(player, p.spark, r * 0.75, 22);
   FX.slashArc(player, p.mote, r * 0.55, 14);
+  FX.sound(dim, weapon.sounds.hit, player.location, 0.7, 0.9 + Math.random() * 0.3);
   applyGround(player, weapon, r * 0.8);
 
   if (target) perTarget(target, true);
@@ -451,6 +455,13 @@ export const WEAPONS = {
     lore: "Bilah Sang Dewa Api",
     damage: 10,
     element: "fire",
+    sounds: {
+      cast: "mob.blaze.shoot",
+      hit: "fire.ignite",
+      ult: "mob.ghast.scream",
+      impact: "random.explode",
+      special: "mob.blaze.breathe",
+    },
     ground: "scorch",
     cooldowns: { mobility: 90, skill1: 260, skill2: 460, ultimate: 900 },
     names: {
@@ -471,7 +482,7 @@ export const WEAPONS = {
     mobility(player) {
       const w = WEAPONS.prahara_agni;
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.ghast.fireball" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const hit = dashHits(player, w, 6, (e) => C.ignite(e, 3));
       dash(player, dir, trail(player, w, (loc) => {
         hit(loc);
@@ -482,7 +493,7 @@ export const WEAPONS = {
     /** PULSE AURA - fire orbs circle every entity within 10 blocks, half a heart a pulse. */
     skill1(player) {
       const w = WEAPONS.prahara_agni;
-      open(player, w, w.names.skill1, { sound: "mob.blaze.shoot" });
+      open(player, w, w.names.skill1);
       const dim = player.dimension;
       const p = pal(w);
       pulseAura(player, w, {
@@ -506,7 +517,7 @@ export const WEAPONS = {
     /** TERRAIN FIELD - 10 blocks of lava, glass box keeping the wielder alive. */
     skill2(player) {
       const w = WEAPONS.prahara_agni;
-      open(player, w, w.names.skill2, { sound: "mob.wither.spawn" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const p = pal(w);
       const origin = { ...player.location };
@@ -537,9 +548,16 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.prahara_agni;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.enderdragon.flap" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 140,
+        poses: [
+          { at: 0, pose: "grip" },
+          { at: 30, pose: "raise" },
+          { at: 60, pose: "dive" },
+          { at: 66, pose: "slam" },
+          { at: 110, pose: "roar" },
+        ],
         fog: "minecraft:fog_crimson_forest",
         title: ["§6§lHANTAMAN RAJA API", "§ePrahara Agni"],
         shots: [
@@ -637,6 +655,13 @@ export const WEAPONS = {
     lore: "Sabit Sunyi Sang Penjaga",
     damage: 15,
     element: "sculk",
+    sounds: {
+      cast: "mob.warden.roar",
+      hit: "block.sculk_catalyst.bloom",
+      ult: "mob.warden.sonic_boom",
+      impact: "mob.warden.sonic_boom",
+      special: "mob.wither.ambient",
+    },
     ground: "sculk",
     cooldowns: { mobility: 160, skill1: 300, skill2: 460, ultimate: 1200 },
     names: {
@@ -665,7 +690,10 @@ export const WEAPONS = {
       C.hurt(target, 8, player);
       FX.p(dim, "minecraft:critical_hit_emitter", V.add(target.location, { x: 0, y: 1.2, z: 0 }));
       FX.column(dim, target.location, 6, FX.scale(26, player), p.spark, 0.5);
+      // the wither cry lands together with the bolt - Wardenlier's signature
+      FX.sound(dim, w.sounds.special, target.location, 1.2, 0.8);
       FX.sound(dim, "ambient.weather.thunder", target.location, 1, 1.2);
+      FX.sound(dim, "ambient.weather.lightning.impact", target.location, 1, 1.1);
       HUD.say(player, "§b§lPETIR SUNYI §7— combo 3 hit");
     },
 
@@ -674,7 +702,7 @@ export const WEAPONS = {
       const w = WEAPONS.wardenlier;
       const dim = player.dimension;
       const p = pal(w);
-      open(player, w, w.names.mobility, { sound: "mob.warden.sonic_boom" });
+      open(player, w, w.names.mobility);
       const origin = { ...player.location };
 
       FX.sound(dim, "mob.warden.sonic_charge", origin, 1, 1);
@@ -702,7 +730,7 @@ export const WEAPONS = {
     /** BLINK STRIKE - warps behind up to 5 targets and cuts each one. */
     skill1(player) {
       const w = WEAPONS.wardenlier;
-      open(player, w, w.names.skill1, { sound: "mob.warden.roar" });
+      open(player, w, w.names.skill1);
       const n = blinkStrike(player, w, {
         radius: 14,
         count: 5,
@@ -719,7 +747,7 @@ export const WEAPONS = {
     /** REFLECT DOME - soaks damage for 10s and throws it back at everything nearby. */
     skill2(player) {
       const w = WEAPONS.wardenlier;
-      open(player, w, w.names.skill2, { sound: "mob.warden.heartbeat" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const p = pal(w);
       const dur = 12 * S;
@@ -747,59 +775,169 @@ export const WEAPONS = {
       });
     },
 
-    /** CUTSCENE - a full slow orbit while three sonic rings go off. */
+    /**
+     * CUTSCENE - the Warden's judgement.
+     * The caster rises with both arms overhead, hangs there while the deep dark closes in,
+     * then dives straight down. On impact the camera shakes hard and the ground itself erupts
+     * in columns of sonic boom that fire upward, ring after ring.
+     */
     ultimate(player) {
       const w = WEAPONS.wardenlier;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.warden.sonic_boom" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
+      const groundY = player.location.y;
+
       cinematic(player, {
-        ticks: 170,
+        ticks: 200,
         fog: "minecraft:fog_deep_dark",
         title: ["§3§lKIAMAT SONIK", "§bWardenlier"],
+        poses: [
+          { at: 0, pose: "grip" },
+          { at: 14, pose: "raise", blend: 0.4 },
+          { at: 46, pose: "float", blend: 0.5 },
+          { at: 86, pose: "dive", blend: 0.12 },
+          { at: 104, pose: "slam", blend: 0.05 },
+          { at: 150, pose: "roar", blend: 0.4 },
+        ],
         shots: [
-          { at: 0, ease: 1.0, shot: (o) => SHOT.orbit(o, 0, 8, 3, 8) },
-          { at: 26, ease: 2.2, shot: (o) => SHOT.orbit(o, 2.1, 11, 6) },
-          { at: 76, ease: 2.2, shot: (o) => SHOT.orbit(o, 4.2, 15, 9) },
-          { at: 126, ease: 1.8, shot: (o) => SHOT.top(o, 22) },
+          // low hero shot as he lifts off
+          { at: 0, ease: 1.0, shot: (o, f) => SHOT.low(o, f, 6) },
+          // camera climbs with him
+          { at: 16, ease: 1.8, shot: (o) => SHOT.orbit({ ...o, y: o.y + 9 }, 1.0, 9, 4, 10) },
+          // hanging shot, looking up from below
+          { at: 50, ease: 2.0, shot: (o) => SHOT.orbit({ ...o, y: o.y + 2 }, 3.2, 11, 1, -34) },
+          // snap to the impact point for the dive
+          { at: 88, ease: 0.25, shot: (o) => SHOT.orbit(o, 5.0, 7, 5, 22) },
+          // pull out for the eruption
+          { at: 108, ease: 1.2, shot: (o) => SHOT.wide(o, 2.0, 19, 11) },
+          { at: 158, ease: 2.4, shot: (o) => SHOT.top(o, 26) },
         ],
         beats: [
           {
-            at: 10,
+            at: 6,
             fn: (caster, origin) => {
               const dim = caster.dimension;
               FX.sound(dim, "mob.warden.nearby_closest", origin, 1, 0.6);
+              FX.sound(dim, "mob.warden.heartbeat", origin, 1, 0.7);
               FX.spiral(dim, origin, 4, 10, 4, FX.scale(70, caster), p.mote);
-              C.shake(caster, 0.5, 3.0);
+              C.shake(caster, 0.35, 4.0);
             },
           },
-          ...[30, 74, 118].map((at, wave) => ({
-            at,
+          {
+            at: 16,
+            fn: (caster, origin) => {
+              // lift off, one step per tick so it reads as flight not a teleport
+              const dim = caster.dimension;
+              FX.overTime(22, 1, (i) => {
+                if (!caster.isValid) return;
+                const y = groundY + 0.55 * (i + 1);
+                try {
+                  caster.teleport({ ...origin, y }, { dimension: dim, keepVelocity: false });
+                } catch {
+                  /* ceiling */
+                }
+                FX.ring(dim, { ...origin, y }, 1.6, FX.scale(12, caster), p.spark);
+                FX.p(dim, p.mote, { ...origin, y: y - 0.5 });
+              });
+              C.effect(caster, "slow_falling", 12 * S, 0, false);
+              C.effect(caster, "resistance", 12 * S, 4, false);
+            },
+          },
+          {
+            at: 48,
+            fn: (caster, origin) => {
+              // hanging in the dark, charging
+              const dim = caster.dimension;
+              FX.sound(dim, "mob.warden.sonic_charge", origin, 1, 0.8);
+              FX.overTime(18, 2, (i) => {
+                const at = { ...origin, y: groundY + 12 };
+                FX.dome(dim, at, 1.5 + i * 0.25, FX.scale(34, caster), p.mote);
+                FX.spiral(dim, { ...origin, y: groundY }, 9 - i * 0.3, 12, 3, FX.scale(46, caster), p.spark, i * 0.7);
+              });
+              for (const e of C.targetsAround(caster, origin, 22, { flat: true })) {
+                C.effect(e, "darkness", 14 * S, 0);
+                C.effect(e, "slowness", 10 * S, 2);
+              }
+            },
+          },
+          {
+            at: 88,
+            fn: (caster, origin) => {
+              // the dive
+              const dim = caster.dimension;
+              FX.sound(dim, "mob.warden.roar", origin, 1, 1.4);
+              FX.overTime(14, 1, (i) => {
+                if (!caster.isValid) return;
+                const y = Math.max(groundY, groundY + 12 - 1.0 * (i + 1));
+                try {
+                  caster.teleport({ ...origin, y }, { dimension: dim, keepVelocity: false });
+                } catch {
+                  /* ignore */
+                }
+                FX.burst(dim, { ...origin, y }, FX.scale(18, caster), p.spark, 1.3);
+                FX.p(dim, p.heavy, { ...origin, y: y + 1 });
+              });
+            },
+          },
+          {
+            at: 104,
+            fn: (caster, origin) => {
+              // impact
+              const dim = caster.dimension;
+              try {
+                caster.teleport({ ...origin, y: groundY }, { dimension: dim, keepVelocity: false });
+              } catch {
+                /* ignore */
+              }
+              C.shake(caster, 1.6, 2.2);
+              FX.sound(dim, w.sounds.impact, origin, 1, 0.6);
+              FX.sound(dim, "random.explode", origin, 1, 0.4);
+              FX.p(dim, "minecraft:sonic_explosion", V.add(origin, { x: 0, y: 1, z: 0 }));
+              C.boom(dim, origin, 4.5, caster, { fire: false, blocks: false });
+              for (const e of C.targetsAround(caster, origin, 16, { flat: true })) {
+                C.hurt(e, 40, caster);
+                C.effect(e, "blindness", 12 * S, 0);
+                C.knockAway(e, origin, 1.6, 1.2);
+              }
+              T.convertSurface(dim, origin, 10, GROUND.sculk);
+            },
+          },
+          {
+            at: 108,
+            fn: (caster, origin) => {
+              // the ground erupts: rings of sonic boom columns firing straight up
+              const dim = caster.dimension;
+              for (let wave = 0; wave < 5; wave++) {
+                system.runTimeout(() => {
+                  const radius = 4 + wave * 3.5;
+                  FX.sound(dim, "mob.warden.sonic_boom", origin, 1, 1.1 - wave * 0.12);
+                  C.shake(caster, 0.8 - wave * 0.1, 0.8);
+                  const spokes = 10 + wave * 3;
+                  for (let k = 0; k < spokes; k++) {
+                    const at = V.onCircle(origin, radius, (k / spokes) * V.TAU + wave * 0.4);
+                    // a column that shoots upward out of the ground
+                    FX.column(dim, at, 9, FX.scale(26, caster), p.spark, 0.8);
+                    FX.beam(dim, at, { x: 0, y: 1, z: 0 }, 9, p.mote, 0.5);
+                    FX.p(dim, "minecraft:sonic_explosion", V.add(at, { x: 0, y: 1.5, z: 0 }));
+                    for (const e of C.targetsAround(caster, at, 3.2)) {
+                      C.hurt(e, 26 - wave * 2, caster);
+                      C.effect(e, "blindness", 10 * S, 0);
+                      C.knockAway(e, at, 0.4, 1.3); // thrown upward by the column
+                    }
+                  }
+                  FX.ring(dim, { ...origin, y: origin.y + 0.3 }, radius, FX.scale(radius * 9, caster), p.spark);
+                  T.convertSurface(dim, origin, radius, GROUND.sculk);
+                }, wave * 12);
+              }
+            },
+          },
+          {
+            at: 176,
             fn: (caster, origin) => {
               const dim = caster.dimension;
-              const radius = 8 + wave * 6;
-              FX.sound(dim, "mob.warden.sonic_boom", origin, 1, 1 - wave * 0.18);
-              FX.p(dim, "minecraft:sonic_explosion", V.add(origin, { x: 0, y: 1.4, z: 0 }));
-              C.shake(caster, 0.9, 1.0);
-              FX.overTime(6, 2, (i) => {
-                const r = 2 + (i / 5) * radius;
-                FX.ring(dim, { ...origin, y: origin.y + 0.4 }, r, FX.scale(r * 8, caster), p.spark);
-                FX.dome(dim, { ...origin, y: origin.y + 0.4 }, r, FX.scale(50, caster), p.mote);
-              });
-              for (const e of C.targetsAround(caster, origin, radius, { flat: true })) {
-                C.hurt(e, 30 - wave * 4, caster);
-                C.effect(e, "blindness", 10 * S, 0);
-                C.effect(e, "slowness", 8 * S, 3);
-                C.knockAway(e, origin, 1.4, 0.7);
-                FX.p(dim, "minecraft:sonic_explosion", V.add(e.location, { x: 0, y: 1, z: 0 }));
-              }
-              T.convertSurface(dim, origin, radius * 0.65, GROUND.sculk);
-            },
-          })),
-          {
-            at: 150,
-            fn: (caster, origin) => {
-              FX.overTime(8, 3, () => {
-                FX.dome(caster.dimension, { ...origin, y: origin.y + 0.5 }, 17, FX.scale(90, caster), p.heavy);
+              FX.sound(dim, "mob.warden.angry", origin, 1, 0.7);
+              FX.overTime(10, 3, () => {
+                FX.dome(dim, { ...origin, y: origin.y + 0.5 }, 18, FX.scale(90, caster), p.heavy);
               });
             },
           },
@@ -816,6 +954,13 @@ export const WEAPONS = {
     lore: "Sabit Zaman Es",
     damage: 9,
     element: "ice",
+    sounds: {
+      cast: "random.glass",
+      hit: "dig.glass",
+      ult: "mob.snowgolem.shoot",
+      impact: "random.anvil_land",
+      special: "random.glass",
+    },
     ground: "frost",
     cooldowns: { mobility: 80, skill1: 240, skill2: 420, ultimate: 880 },
     names: {
@@ -835,7 +980,7 @@ export const WEAPONS = {
     mobility(player) {
       const w = WEAPONS.kalabeku;
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "random.glass" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const hit = dashHits(player, w, 5, (e) => C.effect(e, "slowness", 3 * S, 2));
       dash(player, dir, trail(player, w, (loc) => {
         hit(loc);
@@ -846,7 +991,7 @@ export const WEAPONS = {
     /** TRAVELLING WAVE - a glacier front sweeps 18 blocks forward. */
     skill1(player) {
       const w = WEAPONS.kalabeku;
-      open(player, w, w.names.skill1, { sound: "mob.snowgolem.shoot" });
+      open(player, w, w.names.skill1);
       travellingWave(player, w, {
         length: 18,
         width: 7,
@@ -864,7 +1009,7 @@ export const WEAPONS = {
     /** FREEZE TRAP - everything nearby is sealed inside ice. */
     skill2(player) {
       const w = WEAPONS.kalabeku;
-      open(player, w, w.names.skill2, { sound: "random.glass" });
+      open(player, w, w.names.skill2);
       C.effect(player, "resistance", 8 * S, 2, false);
       const n = encase(player, w, {
         radius: 10,
@@ -882,9 +1027,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.kalabeku;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.wither.spawn" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 150,
+        poses: [
+          { at: 0, pose: "channel" },
+          { at: 30, pose: "cross" },
+          { at: 86, pose: "reap" },
+          { at: 120, pose: "roar" },
+        ],
         fog: "minecraft:fog_frozen_peaks",
         title: ["§b§lZAMAN ES", "§fKalabeku"],
         shots: [
@@ -970,6 +1121,13 @@ export const WEAPONS = {
     lore: "Kehendak Sang Halilintar",
     damage: 12,
     element: "thunder",
+    sounds: {
+      cast: "ambient.weather.thunder",
+      hit: "random.orb",
+      ult: "item.trident.thunder",
+      impact: "ambient.weather.lightning.impact",
+      special: "ambient.weather.thunder",
+    },
     ground: "scorch",
     cooldowns: { mobility: 70, skill1: 220, skill2: 400, ultimate: 960 },
     names: {
@@ -994,7 +1152,7 @@ export const WEAPONS = {
       const w = WEAPONS.guntur_wisesa;
       const { dir, label } = dashDirection(player);
       const p = pal(w);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "ambient.weather.thunder" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       FX.column(player.dimension, player.location, 5, FX.scale(22, player), p.mote, 0.5);
       dash(player, dir, trail(player, w, (loc) => {
         for (const e of C.targetsAround(player, loc, 2.4)) C.hurt(e, 7, player);
@@ -1011,7 +1169,7 @@ export const WEAPONS = {
     skill1(player) {
       const w = WEAPONS.guntur_wisesa;
       const p = pal(w);
-      open(player, w, w.names.skill1, { sound: "ambient.weather.thunder" });
+      open(player, w, w.names.skill1);
       const dim = player.dimension;
       let from = V.add(player.location, { x: 0, y: 1.2, z: 0 });
       const hit = new Set();
@@ -1045,7 +1203,7 @@ export const WEAPONS = {
     /** TURRETS - four copper rods that keep zapping whatever comes near. */
     skill2(player) {
       const w = WEAPONS.guntur_wisesa;
-      open(player, w, w.names.skill2, { sound: "ambient.weather.thunder" });
+      open(player, w, w.names.skill2);
       C.effect(player, "speed", 12 * S, 1, false);
       C.effect(player, "haste", 12 * S, 1, false);
       summonTurrets(player, w, {
@@ -1066,9 +1224,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.guntur_wisesa;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "ambient.weather.thunder" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 160,
+        poses: [
+          { at: 0, pose: "point" },
+          { at: 26, pose: "raise" },
+          { at: 98, pose: "slam" },
+          { at: 134, pose: "cross" },
+        ],
         fog: "minecraft:fog_savanna",
         title: ["§e§lAMARAH LANGIT", "§6Guntur Wisesa"],
         shots: [
@@ -1140,6 +1304,13 @@ export const WEAPONS = {
     lore: "Pedang Penghakiman Suci",
     damage: 9,
     element: "holy",
+    sounds: {
+      cast: "beacon.activate",
+      hit: "random.orb",
+      ult: "random.totem",
+      impact: "beacon.power",
+      special: "random.levelup",
+    },
     ground: "moss",
     cooldowns: { mobility: 90, skill1: 240, skill2: 380, ultimate: 900 },
     names: {
@@ -1160,7 +1331,7 @@ export const WEAPONS = {
     mobility(player) {
       const w = WEAPONS.cahaya_nirwana;
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "beacon.activate" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       C.effect(player, "slow_falling", 6 * S, 0, false);
       dash(player, V.norm({ x: dir.x, y: dir.y + 0.35, z: dir.z }), trail(player, w, (loc) => {
         for (const e of C.targetsAround(player, loc, 2.6)) {
@@ -1172,7 +1343,7 @@ export const WEAPONS = {
     /** MARK + DETONATE - brands everything in 12 blocks, blows the brands after 2s. */
     skill1(player) {
       const w = WEAPONS.cahaya_nirwana;
-      open(player, w, w.names.skill1, { sound: "beacon.power" });
+      open(player, w, w.names.skill1);
       const n = markDetonate(player, w, {
         radius: 12,
         delay: 2 * S,
@@ -1190,7 +1361,7 @@ export const WEAPONS = {
     skill2(player) {
       const w = WEAPONS.cahaya_nirwana;
       const p = pal(w);
-      open(player, w, w.names.skill2, { sound: "beacon.activate" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const dur = 10 * S;
       C.effect(player, "absorption", dur, 3, true);
@@ -1220,9 +1391,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.cahaya_nirwana;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "beacon.power" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 150,
+        poses: [
+          { at: 0, pose: "kneel" },
+          { at: 28, pose: "raise" },
+          { at: 90, pose: "float" },
+          { at: 128, pose: "point" },
+        ],
         fog: "minecraft:fog_the_end",
         title: ["§f§lFAJAR TERAKHIR", "§eCahaya Nirwana"],
         shots: [
@@ -1297,6 +1474,13 @@ export const WEAPONS = {
     lore: "Taring Kabut Beracun",
     damage: 8,
     element: "poison",
+    sounds: {
+      cast: "mob.slime.attack",
+      hit: "mob.slime.attack",
+      ult: "mob.slime.big",
+      impact: "random.explode",
+      special: "mob.slime.big",
+    },
     ground: "moss",
     cooldowns: { mobility: 80, skill1: 220, skill2: 380, ultimate: 860 },
     names: {
@@ -1316,7 +1500,7 @@ export const WEAPONS = {
       const w = WEAPONS.bisa_halimun;
       const p = pal(w);
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.slime.big" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       C.effect(player, "invisibility", 3 * S, 0, false);
       const clouds = [];
       dash(player, dir, trail(player, w, (loc) => {
@@ -1342,7 +1526,7 @@ export const WEAPONS = {
     skill1(player) {
       const w = WEAPONS.bisa_halimun;
       const p = pal(w);
-      open(player, w, w.names.skill1, { sound: "mob.slime.attack" });
+      open(player, w, w.names.skill1);
       const dim = player.dimension;
       const origin = { ...player.location };
       const hit = new Set();
@@ -1370,7 +1554,7 @@ export const WEAPONS = {
     skill2(player) {
       const w = WEAPONS.bisa_halimun;
       const p = pal(w);
-      open(player, w, w.names.skill2, { sound: "bucket.empty_water" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const origin = { ...player.location };
       const dur = 12 * S;
@@ -1392,9 +1576,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.bisa_halimun;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.slime.big" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 160,
+        poses: [
+          { at: 0, pose: "channel" },
+          { at: 38, pose: "roar" },
+          { at: 104, pose: "point" },
+          { at: 138, pose: "cross" },
+        ],
         fog: "minecraft:fog_swamp",
         title: ["§a§lKEMATIAN PERLAHAN", "§2Bisa Halimun"],
         shots: [
@@ -1468,6 +1658,13 @@ export const WEAPONS = {
     lore: "Sabit Pemanen Darah",
     damage: 11,
     element: "blood",
+    sounds: {
+      cast: "mob.wither.shoot",
+      hit: "random.anvil_land",
+      ult: "mob.wither.death",
+      impact: "mob.wither.spawn",
+      special: "mob.wither.ambient",
+    },
     ground: "blood",
     cooldowns: { mobility: 80, skill1: 240, skill2: 400, ultimate: 940 },
     names: {
@@ -1493,7 +1690,7 @@ export const WEAPONS = {
     mobility(player) {
       const w = WEAPONS.nadi_darah;
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.wither.shoot" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const hit = dashHits(player, w, 9, (e) => {
         C.heal(player, 4);
         C.effect(e, "wither", 4 * S, 1);
@@ -1504,7 +1701,7 @@ export const WEAPONS = {
     /** DRAIN BEAM - locks the nearest target and siphons it into the caster. */
     skill1(player) {
       const w = WEAPONS.nadi_darah;
-      open(player, w, w.names.skill1, { sound: "mob.wither.shoot" });
+      open(player, w, w.names.skill1);
       drainBeam(player, w, {
         radius: 12,
         ticks: 6 * S,
@@ -1518,7 +1715,7 @@ export const WEAPONS = {
     skill2(player) {
       const w = WEAPONS.nadi_darah;
       const p = pal(w);
-      open(player, w, w.names.skill2, { sound: "mob.wither.spawn" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const origin = { ...player.location };
       const dur = 12 * S;
@@ -1549,7 +1746,7 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.nadi_darah;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.wither.death" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       const hp = C.getHealth(player);
       const missing = hp ? 1 - hp.current / hp.max : 0;
       const power = 26 + Math.round(missing * 30);
@@ -1557,6 +1754,12 @@ export const WEAPONS = {
 
       cinematic(player, {
         ticks: 150,
+        poses: [
+          { at: 0, pose: "grip" },
+          { at: 32, pose: "reap" },
+          { at: 88, pose: "roar" },
+          { at: 122, pose: "channel" },
+        ],
         fog: "minecraft:fog_crimson_forest",
         title: ["§c§lKUTUKAN MERAH", "§4Nadi Darah"],
         shots: [
@@ -1625,6 +1828,13 @@ export const WEAPONS = {
     lore: "Bilah Kutukan Gurun",
     damage: 10,
     element: "sand",
+    sounds: {
+      cast: "mob.husk.ambient",
+      hit: "dig.sand",
+      ult: "mob.wither.spawn",
+      impact: "random.anvil_land",
+      special: "dig.sand",
+    },
     ground: "sand",
     cooldowns: { mobility: 80, skill1: 240, skill2: 420, ultimate: 900 },
     names: {
@@ -1644,7 +1854,7 @@ export const WEAPONS = {
       const w = WEAPONS.sumpah_firaun;
       const p = pal(w);
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.husk.step" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       C.effect(player, "invisibility", 2 * S, 0, false);
       C.effect(player, "speed", 5 * S, 1, false);
       dash(player, dir, trail(player, w, (loc) => {
@@ -1659,7 +1869,7 @@ export const WEAPONS = {
     /** BARRAGE - stone coffins drop out of the sky across 12 blocks. */
     skill1(player) {
       const w = WEAPONS.sumpah_firaun;
-      open(player, w, w.names.skill1, { sound: "mob.husk.ambient" });
+      open(player, w, w.names.skill1);
       barrage(player, w, {
         shots: 10,
         radius: 12,
@@ -1678,7 +1888,7 @@ export const WEAPONS = {
     skill2(player) {
       const w = WEAPONS.sumpah_firaun;
       const p = pal(w);
-      open(player, w, w.names.skill2, { sound: "mob.zombie.wood" });
+      open(player, w, w.names.skill2);
       const n = encase(player, w, {
         radius: 9,
         ticks: 6 * S,
@@ -1698,9 +1908,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.sumpah_firaun;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.wither.spawn" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 160,
+        poses: [
+          { at: 0, pose: "cross" },
+          { at: 34, pose: "channel" },
+          { at: 58, pose: "raise" },
+          { at: 126, pose: "slam" },
+        ],
         fog: "minecraft:fog_desert",
         title: ["§6§lAMARAH FIRAUN", "§eSumpah Firaun"],
         shots: [
@@ -1792,6 +2008,13 @@ export const WEAPONS = {
     lore: "Tombak Penjaga Rimba",
     damage: 9,
     element: "nature",
+    sounds: {
+      cast: "block.sweet_berry_bush.break",
+      hit: "dig.grass",
+      ult: "mob.ravager.roar",
+      impact: "random.explode",
+      special: "dig.grass",
+    },
     ground: "moss",
     cooldowns: { mobility: 80, skill1: 230, skill2: 400, ultimate: 880 },
     names: {
@@ -1811,7 +2034,7 @@ export const WEAPONS = {
     mobility(player) {
       const w = WEAPONS.amuk_rimba;
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "block.sweet_berry_bush.break" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const hit = dashHits(player, w, 7, (e) => {
         C.effect(e, "poison", 4 * S, 1);
         C.effect(e, "slowness", 3 * S, 1);
@@ -1826,7 +2049,7 @@ export const WEAPONS = {
     skill1(player) {
       const w = WEAPONS.amuk_rimba;
       const p = pal(w);
-      open(player, w, w.names.skill1, { sound: "block.vine.step" });
+      open(player, w, w.names.skill1);
       const dim = player.dimension;
       const origin = { ...player.location };
       const snared = new Set();
@@ -1852,7 +2075,7 @@ export const WEAPONS = {
     /** TURRETS - five living totems that lash out at what comes near. */
     skill2(player) {
       const w = WEAPONS.amuk_rimba;
-      open(player, w, w.names.skill2, { sound: "block.azalea_leaves.break" });
+      open(player, w, w.names.skill2);
       C.effect(player, "regeneration", 12 * S, 2, false);
       C.effect(player, "resistance", 12 * S, 1, false);
       T.convertSurface(player.dimension, player.location, 10, GROUND.moss);
@@ -1874,9 +2097,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.amuk_rimba;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.ravager.roar" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 150,
+        poses: [
+          { at: 0, pose: "kneel" },
+          { at: 34, pose: "roar" },
+          { at: 88, pose: "reap" },
+          { at: 122, pose: "raise" },
+        ],
         fog: "minecraft:fog_jungle",
         title: ["§2§lKUTUKAN RIMBA", "§aAmuk Rimba"],
         shots: [
@@ -1966,6 +2195,13 @@ export const WEAPONS = {
     lore: "Pedang Pembelah Ruang",
     damage: 12,
     element: "cosmic",
+    sounds: {
+      cast: "mob.endermen.portal",
+      hit: "random.orb",
+      ult: "mob.enderdragon.growl",
+      impact: "mob.enderdragon.death",
+      special: "portal.travel",
+    },
     cooldowns: { mobility: 70, skill1: 260, skill2: 400, ultimate: 1000 },
     names: {
       mobility: "Lompatan Dimensi",
@@ -1985,7 +2221,7 @@ export const WEAPONS = {
       const w = WEAPONS.lorong_kosmos;
       const p = pal(w);
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.endermen.portal" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const dim = player.dimension;
       const from = { ...player.location };
 
@@ -2020,7 +2256,7 @@ export const WEAPONS = {
     /** BARRAGE - twelve meteors out of the sky. */
     skill1(player) {
       const w = WEAPONS.lorong_kosmos;
-      open(player, w, w.names.skill1, { sound: "mob.enderdragon.growl" });
+      open(player, w, w.names.skill1);
       barrage(player, w, {
         shots: 12,
         radius: 13,
@@ -2038,7 +2274,7 @@ export const WEAPONS = {
     /** VORTEX - a black hole at the aim point that pulls, then implodes. */
     skill2(player) {
       const w = WEAPONS.lorong_kosmos;
-      open(player, w, w.names.skill2, { sound: "mob.endermen.portal" });
+      open(player, w, w.names.skill2);
       const view = player.getViewDirection();
       const core = V.add(player.location, { x: view.x * 6, y: 1.6 + view.y * 4, z: view.z * 6 });
       vortex(player, w, {
@@ -2056,9 +2292,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.lorong_kosmos;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.enderdragon.growl" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 170,
+        poses: [
+          { at: 0, pose: "float" },
+          { at: 26, pose: "spin" },
+          { at: 94, pose: "slam" },
+          { at: 134, pose: "kneel" },
+        ],
         fog: "minecraft:fog_the_end",
         title: ["§d§lKERUNTUHAN BINTANG", "§5Lorong Kosmos"],
         shots: [
@@ -2130,6 +2372,13 @@ export const WEAPONS = {
     lore: "Kapak Raja Iblis",
     damage: 13,
     element: "demon",
+    sounds: {
+      cast: "mob.ghast.scream",
+      hit: "mob.blaze.hit",
+      ult: "mob.wither.death",
+      impact: "random.explode",
+      special: "mob.wither.spawn",
+    },
     ground: "scorch",
     cooldowns: { mobility: 90, skill1: 250, skill2: 420, ultimate: 1000 },
     names: {
@@ -2150,7 +2399,7 @@ export const WEAPONS = {
       const w = WEAPONS.murka_iblis;
       const p = pal(w);
       const { dir, label } = dashDirection(player);
-      open(player, w, `${w.names.mobility} §7[${label}]`, { sound: "mob.blaze.hit" });
+      open(player, w, `${w.names.mobility} §7[${label}]`);
       const hit = dashHits(player, w, 11, (e) => {
         C.effect(e, "wither", 5 * S, 1);
         C.ignite(e, 4);
@@ -2164,7 +2413,7 @@ export const WEAPONS = {
     /** PIERCE BEAM - a line of hellfire that punches through everything for 2s. */
     skill1(player) {
       const w = WEAPONS.murka_iblis;
-      open(player, w, w.names.skill1, { sound: "mob.ghast.scream" });
+      open(player, w, w.names.skill1);
       pierceBeam(player, w, {
         length: 26,
         width: 2.2,
@@ -2182,7 +2431,7 @@ export const WEAPONS = {
     skill2(player) {
       const w = WEAPONS.murka_iblis;
       const p = pal(w);
-      open(player, w, w.names.skill2, { sound: "mob.wither.spawn" });
+      open(player, w, w.names.skill2);
       const dim = player.dimension;
       const dur = 12 * S;
       const hp = C.getHealth(player);
@@ -2211,9 +2460,15 @@ export const WEAPONS = {
     ultimate(player) {
       const w = WEAPONS.murka_iblis;
       const p = pal(w);
-      open(player, w, w.names.ultimate, { sound: "mob.wither.death" });
+      open(player, w, w.names.ultimate, { sound: w.sounds.ult });
       cinematic(player, {
         ticks: 170,
+        poses: [
+          { at: 0, pose: "grip" },
+          { at: 30, pose: "roar" },
+          { at: 90, pose: "raise" },
+          { at: 96, pose: "slam" },
+        ],
         fog: "minecraft:fog_soulsand_valley",
         title: ["§5§lKIAMAT IBLIS", "§dMurka Iblis"],
         shots: [

@@ -217,6 +217,13 @@ def check_manifests():
         problems.append("behaviour pack does not depend on the resource pack")
 
 
+def panel_def_base(buttons):
+    for key in buttons:
+        if key.startswith("skill_button@"):
+            return key
+    return ""
+
+
 def check_ui():
     defs = load(os.path.join(RP, "ui/_ui_defs.json"))["ui_defs"]
     for rel in defs:
@@ -227,23 +234,21 @@ def check_ui():
 
     # each button sends `use` plus a modifier; the script reads the combination, so the
     # inventory is never touched
-    expected = [
-        ["button.use"],
-        ["button.sneak", "button.use"],
-        ["button.jump", "button.use"],
-    ]
+    # hud_screen only routes the actions vanilla itself uses there, and hotbar slot selection
+    # is the only one of those a script can observe - `use`/`jump`/`sneak` are engine side
+    # touch controls, not JSON UI, so a button cannot send them.
+    expected = ["button.slot_7", "button.slot_8", "button.slot_9"]
     got = []
     for ctrl in panel["controls"]:
         spec = list(ctrl.values())[0]
-        got.append([m["to_button_id"] for m in spec["$button_mappings"]])
-        for m in spec["$button_mappings"]:
-            if m["from_button_id"] != "button.menu_select":
-                problems.append("button mapping must come from button.menu_select: %s" % m)
-        for key in ("$tex_normal", "$tex_pressed"):
-            if not os.path.exists(os.path.join(RP, spec[key] + ".png")):
-                problems.append("button texture missing: %s" % spec[key])
+        got.append(spec["$button_action"])
+        if not os.path.exists(os.path.join(RP, spec["$face_texture"] + ".png")):
+            problems.append("button texture missing: %s" % spec["$face_texture"])
     if got != expected:
-        problems.append("button mappings %s, expected %s" % (got, expected))
+        problems.append("button actions %s, expected %s" % (got, expected))
+    base = panel_def_base(buttons)
+    if "light_content_button" not in base:
+        problems.append("skill_button must extend common_buttons.light_content_button: %s" % base)
 
     # buttons must sit on the left, per the request
     anchor = panel.get("$gravesl_anchor|default") or buttons["settings"]["$gravesl_anchor|default"]
@@ -261,8 +266,17 @@ def check_ui():
         if '"%s"' % ability not in main:
             problems.append("main.js never resolves a use into %s" % ability)
     cfg = open(os.path.join(BP, "scripts/config.js"), encoding="utf-8").read()
-    if "hotbarFallback: false" not in cfg:
-        problems.append("hotbarFallback should default to off; the hotbar must stay free")
+    for slot, ability in ((6, "skill1"), (7, "skill2"), (8, "ultimate")):
+        if not re.search(r"%d:\s*\"%s\"" % (slot, ability), cfg):
+            problems.append("config buttonChannel is missing %d -> %s" % (slot, ability))
+
+    # the readout has to sit out of the way, top right next to the menu buttons
+    hud = load(os.path.join(RP, "ui/hud_screen.json"))
+    bar = next((v for k, v in hud.items() if k.startswith("hud_actionbar_text")), None)
+    if not bar:
+        problems.append("hud_screen.json does not reposition hud_actionbar_text")
+    elif "top_right" not in str(bar.get("$gravesl_hud_anchor|default", hud.get("gravesl_hud_settings", {}).get("$gravesl_hud_anchor|default", ""))):
+        problems.append("the cooldown readout is not anchored top_right")
 
     if os.path.exists(os.path.join(RP, "ui/_global_variables.json")):
         problems.append(

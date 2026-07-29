@@ -270,6 +270,86 @@ for (const [id, w] of Object.entries(WEAPONS)) {
   CUT.releaseAll();
 }
 
+/* ---------------------------------------------------------------- poses + sounds */
+
+// every ultimate has to animate the caster's body, not just move the camera
+{
+  const POSES = JSON.parse(
+    (await import("node:fs")).readFileSync(
+      "grave_sl_by_rap/RP/animations/gravesl_player.animation.json",
+      "utf8"
+    )
+  ).animations;
+  const seen = new Map();
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    const { player } = makeWorld();
+    resetLog();
+    w.ultimate(player);
+    settle(900);
+    const plays = log.commands.filter((c) => c.startsWith("playanimation"));
+    if (plays.length < 3) {
+      fail(`${id}.ultimate played ${plays.length} body animations, expected 3+`);
+    }
+    for (const cmd of plays) {
+      const anim = cmd.split(" ")[2];
+      if (anim.startsWith("animation.gravesl.") && !POSES[anim]) {
+        fail(`${id}.ultimate plays undefined animation ${anim}`);
+      }
+    }
+    // the body must be handed back to vanilla at the end
+    if (!plays.some((c) => c.includes('"1"'))) {
+      fail(`${id}.ultimate never cleared the pose - the player would stay stuck`);
+    }
+    const sig = plays
+      .map((c) => c.split(" ")[2])
+      .filter((a) => a.startsWith("animation.gravesl."))
+      .join(">");
+    if (seen.has(sig)) fail(`${id}.ultimate uses the same pose sequence as ${seen.get(sig)}`);
+    seen.set(sig, id);
+    CUT.releaseAll();
+  }
+}
+
+// each weapon must be recognisable by ear
+{
+  const sets = new Map();
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    for (const key of ["cast", "hit", "ult", "impact", "special"]) {
+      if (!w.sounds?.[key]) fail(`${id} has no ${key} sound`);
+    }
+    const sig = [w.sounds.cast, w.sounds.hit, w.sounds.ult].join("|");
+    if (sets.has(sig)) fail(`${id} has the same core sound set as ${sets.get(sig)}`);
+    sets.set(sig, id);
+  }
+  // Wardenlier's combo: wither cry together with the bolt, per spec
+  const { player, mobs } = makeWorld();
+  resetLog();
+  WEAPONS.wardenlier.onComboHit(player, mobs[0]);
+  settle();
+  const ids = log.sounds.map((s) => s.id);
+  if (!ids.some((i) => i.startsWith("mob.wither"))) {
+    fail("wardenlier combo does not play a wither sound");
+  }
+  if (!ids.some((i) => i.includes("thunder") || i.includes("lightning"))) {
+    fail("wardenlier combo does not play a thunder sound");
+  }
+  if (!log.lightning.length) fail("wardenlier combo did not strike lightning alongside it");
+}
+
+// the ultimate should announce itself with the weapon's own ultimate sound
+{
+  for (const [id, w] of Object.entries(WEAPONS)) {
+    const { player } = makeWorld();
+    resetLog();
+    w.ultimate(player);
+    settle(60);
+    if (!log.sounds.some((s) => s.id === w.sounds.ult)) {
+      fail(`${id}.ultimate does not play its own ult sound (${w.sounds.ult})`);
+    }
+    CUT.releaseAll();
+  }
+}
+
 /* ---------------------------------------------------------------- triggers */
 
 {
@@ -293,7 +373,7 @@ for (const [id, w] of Object.entries(WEAPONS)) {
   if (dashDirection(player).label !== "DEPAN") fail("dashDirection broke without inputInfo");
 }
 
-/* the use-plus-modifier channel: this is what the HUD buttons drive */
+/* the hand combos: use, sneak+use, look-up+use */
 {
   const main = await import("../../grave_sl_by_rap/BP/scripts/main.js");
   const { player } = makeWorld();
@@ -302,6 +382,9 @@ for (const [id, w] of Object.entries(WEAPONS)) {
   const held = { typeId: "gravesl:prahara_agni" };
   player.getComponent = (name) => {
     if (name === "minecraft:equippable") return { getEquipment: () => held };
+    if (name === "minecraft:inventory") {
+      return { container: { getItem: (slot) => (slot === 0 ? held : undefined) } };
+    }
     if (name === "minecraft:health") {
       return { currentValue: 20, effectiveMax: 20, setCurrentValue: () => {} };
     }
@@ -310,8 +393,6 @@ for (const [id, w] of Object.entries(WEAPONS)) {
 
   if (!world._itemUse) fail("main.js did not subscribe to itemUse");
 
-  const fired = [];
-  const realFire = main.fire;
   const cases = [
     ["skill1", { sneak: false, pitch: 0 }],
     ["skill2", { sneak: true, pitch: 0 }],
@@ -322,19 +403,57 @@ for (const [id, w] of Object.entries(WEAPONS)) {
     player.getRotation = () => ({ x: setup.pitch, y: 0 });
     resetLog();
     CD.clear(player);
-    const seen = log.actionBars.length;
-    system.advance(CD.now() + 20); // clear the use debounce
+    system.advance(20); // clear the use debounce
     world._itemUse({ source: player, itemStack: held });
     settle(60);
-    const bars = log.actionBars.slice(seen).join(" ");
+    const bars = log.actionBars.join(" ");
     const w = WEAPONS.prahara_agni;
     if (!bars.includes(w.names[expected].split(" ")[0])) {
-      fired.push(`${expected} not triggered (actionbar: ${bars.slice(0, 90)})`);
+      fail(`use channel: ${expected} not triggered (actionbar: ${bars.slice(0, 90)})`);
     }
     CUT.releaseAll();
   }
-  for (const f of fired) fail(`use channel: ${f}`);
-  if (typeof realFire !== "function") fail("main.js does not export fire() for the debug command");
+  if (typeof main.fire !== "function") fail("main.js does not export fire() for the debug command");
+}
+
+/* the HUD button channel: selecting slot 7/8/9 fires a skill and hands the weapon back */
+{
+  const { player } = makeWorld();
+  overworldDimension.entities.push(player);
+  // faithful to the real game: the main hand only holds the weapon while slot 0 is selected
+  const held = { typeId: "gravesl:prahara_agni" };
+  player.getComponent = (name) => {
+    if (name === "minecraft:equippable") {
+      return { getEquipment: () => (player.selectedSlotIndex === 0 ? held : undefined) };
+    }
+    if (name === "minecraft:inventory") {
+      return { container: { getItem: (slot) => (slot === 0 ? held : undefined) } };
+    }
+    if (name === "minecraft:health") {
+      return { currentValue: 20, effectiveMax: 20, setCurrentValue: () => {} };
+    }
+    return undefined;
+  };
+  player.isSneaking = false;
+  player.getRotation = () => ({ x: 0, y: 0 });
+
+  for (const [slot, expected] of [[6, "skill1"], [7, "skill2"], [8, "ultimate"]]) {
+    resetLog();
+    CD.clear(player);
+    player.selectedSlotIndex = 0;
+    system.advance(3); // let the loop record slot 0 as the weapon slot
+    player.selectedSlotIndex = slot; // the button press
+    system.advance(2);
+    settle(80);
+    if (player.selectedSlotIndex !== 0) {
+      fail(`button channel: weapon not handed back, slot is ${player.selectedSlotIndex}`);
+    }
+    const bars = log.actionBars.join(" ");
+    if (!bars.includes(WEAPONS.prahara_agni.names[expected].split(" ")[0])) {
+      fail(`button channel: slot ${slot + 1} did not fire ${expected}`);
+    }
+    CUT.releaseAll();
+  }
 }
 
 /* ---------------------------------------------------------------- debug commands */

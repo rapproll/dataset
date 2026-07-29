@@ -32,21 +32,32 @@ Tidak ada satu pun file recipe di dalam pack. Senjata hanya dari creative atau `
 
 ---
 
-## Kontrol — hotbar tidak dipakai sama sekali
+## Kontrol — dua channel, dua-duanya hidup
 
-JSON UI tidak bisa memanggil script. Yang bisa dilakukan tombol UI adalah **mengirim aksi input
-milik game sendiri**, dan itu bisa dibaca script. Jadi setiap tombol mengirim `use` bersama
-modifier yang berbeda:
+### 1. Kombinasi tangan (gratis, jalan di semua device)
 
-| Tombol (kiri layar) | Aksi yang dikirim | Skill | Setara manual |
-| --- | --- | --- | --- |
-| ikon orbit | `use` | **Skill 1** | klik kanan / tap use |
-| ikon medan | `sneak` + `use` | **Skill 2** | jongkok + klik kanan |
-| ikon bintang | `jump` + `use` | **Ultimate** | lompat + klik kanan, atau **lihat ke atas** + klik kanan |
-| — | — | **Mobility** | jongkok lalu lompat |
+| Skill | Cara |
+| --- | --- |
+| **Skill 1** | klik kanan / tap use |
+| **Skill 2** | jongkok + klik kanan |
+| **Ultimate** | lompat + klik kanan, atau **lihat ke atas** + klik kanan |
+| **Mobility** | jongkok lalu lompat |
 
-**Inventori kamu tetap penuh 9 slot.** Versi sebelumnya memakai slot hotbar 7/8/9 sebagai
-sinyal; itu sudah dibuang dan sekarang mati secara default (`CONFIG.hotbarFallback`).
+### 2. Tiga tombol HUD di kiri layar
+
+JSON UI cuma boleh menghantar aksi yang **`hud_screen` sendiri route**. `use`, `jump` dan
+`sneak` itu kontrol sentuh sisi engine, bukan JSON UI — jadi tombol **tidak bisa** menghantar
+aksi itu (sebab itu tombol versi sebelumnya diam saja). Satu-satunya aksi yang dirutekan
+*dan* boleh dibaca script ialah **pemilihan slot hotbar**.
+
+Jadi tiap tombol memilih slot 7 / 8 / 9, script membacanya sebagai tekanan, lalu
+**mengembalikan senjata ke tangan pada tick yang sama**.
+
+- Tidak ada item yang dipindah, ditukar, atau hilang. Item di slot 7/8/9 tetap di situ dan
+  tetap boleh dipakai.
+- Satu-satunya kesan: **selagi senjata Grave SL di tangan**, tekan hotbar 7/8/9 = skill,
+  bukan tukar slot. Simpan senjata dulu, tiga slot itu normal semula.
+- Tak mahu langsung? `CONFIG.buttonChannel.enabled = false` — kombinasi tangan tetap jalan.
 
 Arah dash mengikuti input: maju/tanpa input → **depan**, lihat atas → **atas**, lihat bawah →
 **bawah**, tekan mundur → **belakang**, kiri/kanan → **samping**.
@@ -66,12 +77,20 @@ Setiap ultimate mengunci area **radius 40 block**:
   "Ada ULTIMATE sedang berjalan di sini";
 - setelah selesai, semuanya dikembalikan. Kalau ada yang tersangkut: `/gravesl:unfreeze`.
 
-Sebelas cutscene-nya beda semua — sudut kamera, jumlah shot, fog, dan urutan kejadiannya:
+Badan player ikut beraksi. Bedrock tak punya API script untuk menganimasi player, tapi
+`/playanimation` boleh: dia menghantar permintaan animasi terus ke client, dan client mencari
+namanya dalam animasi yang dimuat dari resource pack. Pose kami ada di
+`RP/animations/gravesl_player.animation.json` dan menggerakkan bone player asli
+(`body`, `head`, `leftarm`, `rightarm`, `leftleg`, `rightleg`): **raise, dive, slam, channel,
+roar, reap, point, cross, float, kneel, spin, grip**.
+
+Sebelas cutscene-nya beda semua — sudut kamera, jumlah shot, fog, pose badan, dan urutan
+kejadiannya:
 
 | Senjata | Cutscene |
 | --- | --- |
 | Prahara Agni | hero shot rendah → naik pilar api → top-down → hantaman + 8 baris pilar api |
-| Wardenlier | orbit lambat 360° sambil 3 gelombang sonic, fog deep dark |
+| Wardenlier | naik terbang dua tangan ke atas → menggantung dalam gelap → **terjun laju ke bawah** → hentaman, kamera bergegar kuat, lalu tanah sekeliling **meletup sonic boom ke atas** ring demi ring |
 | Kalabeku | top-down saat dunia membeku → wide shot saat gletser meledak |
 | Guntur Wisesa | kamera tinggi di atas, 16 petir turun, lalu satu petir raksasa |
 | Cahaya Nirwana | kamera naik dari tanah ke langit mengikuti pilar cahaya |
@@ -146,7 +165,7 @@ radius 13, dan setiap **3 hit** memanggil petir + blind 3 detik.
 | `/gravesl:fx <0-3>` | level particle |
 | `/gravesl:cast <ability>` | paksa jalankan skill tanpa cooldown (`mobility`/`skill1`/`skill2`/`ultimate`) |
 | `/gravesl:give <id>` | ambil senjata |
-| `/gravesl:unfreeze` | lepas semua orang dari cutscene kalau tersangkut |
+| `/gravesl:unfreeze` | lepas semua orang dari cutscene + pose kalau tersangkut |
 
 `/gravesl:diag` sengaja melaporkan **particle id yang ditolak** — kalau ada efek yang tidak
 muncul di versi Minecraft tertentu, command ini menyebut id persisnya.
@@ -156,6 +175,18 @@ dua pack yang mendeklarasikan enum sama dengan namespace beda akan saling menjat
 persis error `Namespace 'gy' does not match existing namespace 'kiw'` dari pack lain.
 
 ---
+
+## Posisi bacaan cooldown
+
+Bacaan cooldown lewat actionbar, dan `RP/ui/hud_screen.json` memindahkannya ke **kanan atas**,
+sebelah butang menu/chat, supaya tidak menghalang pandangan:
+
+```json
+"gravesl_hud_settings": {
+  "$gravesl_hud_anchor|default": "top_right",
+  "$gravesl_hud_offset|default": [ -6, 26 ]
+}
+```
 
 ## Mengatur posisi & ukuran tombol
 
@@ -181,6 +212,9 @@ Edit **`RP/ui/gravesl_buttons.json`**, blok `"settings"` paling atas:
 | `$gravesl_alpha` | transparansi 0.0–1.0 |
 | `$gravesl_anchor` | `left_middle`, `bottom_left`, `center`, dll. |
 
+Butang memakai base vanilla `common_buttons.light_content_button` — itu yang membawa semua
+plumbing input, dan ikon kami masuk lewat `$button_content`.
+
 Sengaja **tidak** memakai `ui/_global_variables.json` — file itu bisa menimpa versi vanilla dan
 merusak seluruh UI game.
 
@@ -199,6 +233,25 @@ sculk: { mote: "minecraft:sculk_soul_particle",  spark: "minecraft:sculk_charge_
 ```
 
 ---
+
+## Sound
+
+Tiap senjata punya set sound sendiri (`sounds` di `weapons.js`), jadi boleh dikenal dengan
+telinga saja:
+
+| Senjata | cast | hit | ultimate | signature |
+| --- | --- | --- | --- | --- |
+| Prahara Agni | `mob.blaze.shoot` | `fire.ignite` | `mob.ghast.scream` | `mob.blaze.breathe` |
+| **Wardenlier** | `mob.warden.roar` | `block.sculk_catalyst.bloom` | `mob.warden.sonic_boom` | **`mob.wither.ambient`** (combo 3 hit, bareng petir) |
+| Kalabeku | `random.glass` | `dig.glass` | `mob.snowgolem.shoot` | `random.glass` |
+| Guntur Wisesa | `ambient.weather.thunder` | `random.orb` | `item.trident.thunder` | `ambient.weather.thunder` |
+| Cahaya Nirwana | `beacon.activate` | `random.orb` | **`random.totem`** | `random.levelup` |
+| Bisa Halimun | `mob.slime.attack` | `mob.slime.attack` | `mob.slime.big` | `mob.slime.big` |
+| Nadi Darah | `mob.wither.shoot` | `random.anvil_land` | `mob.wither.death` | `mob.wither.ambient` |
+| Sumpah Firaun | `mob.husk.ambient` | `dig.sand` | `mob.wither.spawn` | `dig.sand` |
+| Amuk Rimba | `block.sweet_berry_bush.break` | `dig.grass` | `mob.ravager.roar` | `dig.grass` |
+| Lorong Kosmos | `mob.endermen.portal` | `random.orb` | `mob.enderdragon.growl` | `portal.travel` |
+| Murka Iblis | `mob.ghast.scream` | `mob.blaze.hit` | `mob.wither.death` | `mob.wither.spawn` |
 
 ## Struktur
 
@@ -264,11 +317,12 @@ Semuanya diatur di `RP/animations/gravesl_weapons.animation.json`, bagian `bones
 
 | Gejala | Ubah |
 | --- | --- |
-| bilah menghadap ke belakang | `rotation` Y: `90` → `-90` |
-| bilah terbalik (menunjuk ke bawah) | `rotation` Z: `0` → `180` |
+| bilah condong ke belakang (first person cuma nampak pegangan) | `rotation` X **naikkan** (sekarang 48 / 72) |
+| bilah terlalu ke depan / menusuk tanah | `rotation` X turunkan |
+| mata bilah menghadap salah arah | `rotation` Y: `90` → `-90` |
 | pegangan tidak di telapak tangan | `position`, mulai dari `[-6, 15, 1]` |
 | terlalu besar / kecil | `scale` |
-| terlalu miring | `rotation` X (sekarang `-22`) |
+| bilah terbalik ke bawah | `rotation` Z: `0` → `180` |
 
 ---
 

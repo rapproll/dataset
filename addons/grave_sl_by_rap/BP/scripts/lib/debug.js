@@ -20,6 +20,7 @@ export const stats = {
   casts: new Map(),
   errors: [],
   uses: 0,
+  buttonPresses: 0,
   notes: [],
 };
 
@@ -227,8 +228,9 @@ function buildReport(api, player) {
 
   out.push(`§7Level particle: §f${player ? FX.getFxLevel(player.id) : 0}`);
   out.push(`§7Cutscene aktif: §f${isCutsceneRunning() ? "ya" : "tidak"}`);
-  out.push(`§7Total 'use' terdeteksi: §f${stats.uses}`);
-  out.push(`§7Channel hotbar fallback: §f${CONFIG.hotbarFallback ? "ON" : "off"}`);
+  out.push(`§7Aksi 'use' terdeteksi: §f${stats.uses}`);
+  out.push(`§7Tombol HUD ditekan: §f${stats.buttonPresses}`);
+  out.push(`§7Channel tombol: §f${CONFIG.buttonChannel.enabled ? "ON (slot 7/8/9)" : "off"}`);
 
   const casts = [...stats.casts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   out.push(casts.length ? `§7Skill terbanyak: §f${casts.map(([k, v]) => `${k}=${v}`).join("  ")}`

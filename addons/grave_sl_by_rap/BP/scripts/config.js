@@ -6,29 +6,37 @@
 
 export const CONFIG = {
   /**
-   * How skills are triggered.
+   * How skills are triggered. There are two independent channels and both are on.
    *
-   * The default channel costs nothing from the inventory: the three HUD buttons send the
-   * game's own `use` action, each with a different modifier held at the same time, and the
-   * script reads that combination.
+   * 1. HAND COMBOS - cost nothing at all, work on every device:
+   *      skill 1    use                                  (tap use / right click)
+   *      skill 2    sneak + use
+   *      ultimate   jump + use, or look up (pitch <= -55) + use
+   *      mobility   sneak + jump
    *
-   *   skill 1    use                     (tap / right click)
-   *   skill 2    sneak + use
-   *   ultimate   jump + use, or look up (pitch <= -55) + use
-   *   mobility   sneak + jump
+   * 2. HUD BUTTONS - the three on-screen buttons.
+   *    JSON UI can only send actions that hud_screen itself routes, and the hotbar slot
+   *    selection is the only one of those a script can observe: `use`, `jump` and `sneak`
+   *    are engine-side touch controls, not JSON UI, so a button cannot send them.
+   *    So each button selects a hotbar slot and the script reads that as a press, then hands
+   *    the weapon straight back the same tick.
    *
-   * If the buttons ever stop reaching the script on a future version, flip `hotbarFallback`
-   * on: selecting hotbar slot 7/8/9 then fires skill 1/2/ultimate and the script hands the
-   * weapon straight back. Off by default because it takes over three hotbar keys.
+   *    Nothing is ever moved, swapped or lost - items stay in slots 7/8/9 and stay usable.
+   *    The only effect is that while a Grave SL weapon is in hand, tapping hotbar 7/8/9
+   *    fires a skill instead of switching. Put the weapon away and they behave normally.
+   *    Set `buttonChannel.enabled` to false to give those three keys back unconditionally;
+   *    the hand combos above keep working.
    */
   triggers: {
     lookUpPitch: -55,
-    jumpLatchTicks: 6, // a button press sends jump and use in the same frame
+    jumpLatchTicks: 6,
     useCooldownTicks: 4, // debounce, touch controls can fire use twice
-    mobilityLockoutTicks: 6, // stops a button's jump from also firing the dash
+    mobilityLockoutTicks: 6, // stops a skill cast from also firing the dash
   },
-  hotbarFallback: false,
-  hotbarSlots: { 6: "skill1", 7: "skill2", 8: "ultimate" },
+  buttonChannel: {
+    enabled: true,
+    slots: { 6: "skill1", 7: "skill2", 8: "ultimate" }, // hotbar keys 7, 8, 9
+  },
 
   /** Default cooldowns, in ticks. Individual weapons override them. */
   cooldowns: {
