@@ -1,0 +1,63 @@
+{
+  "namespace": "gravesl_ui",
+
+  "settings": {
+    "$gravesl_size|default": [ 36, 36 ],
+    "$gravesl_alpha|default": 1.0,
+    "$gravesl_layer|default": 30,
+    "$gravesl_anchor|default": "left_middle",
+    "$gravesl_skill1_xy|default": [ 6, -46 ],
+    "$gravesl_skill2_xy|default": [ 6, 0 ],
+    "$gravesl_ultimate_xy|default": [ 6, 46 ]
+  },
+
+  "face": {
+    "type": "image",
+    "size": [ "100%", "100%" ],
+    "texture": "$face_texture",
+    "alpha": "$gravesl_alpha"
+  },
+
+  "face_panel": {
+    "type": "panel",
+    "size": [ "100%", "100%" ],
+    "controls": [ { "icon@gravesl_ui.face": {} } ]
+  },
+
+  "skill_button@common_buttons.light_content_button": {
+    "size": "$gravesl_size",
+    "anchor_from": "$gravesl_anchor",
+    "anchor_to": "$gravesl_anchor",
+    "offset": "$button_xy",
+    "layer": "$gravesl_layer",
+    "$button_content": "gravesl_ui.face_panel",
+    "$pressed_button_name": "$button_action"
+  },
+
+  "skill_panel@gravesl_ui.settings": {
+    "type": "panel",
+    "controls": [
+      {
+        "gravesl_skill1@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_skill1_xy",
+          "$button_action": "button.slot_7",
+          "$face_texture": "textures/gravesl/ui/btn_skill1"
+        }
+      },
+      {
+        "gravesl_skill2@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_skill2_xy",
+          "$button_action": "button.slot_8",
+          "$face_texture": "textures/gravesl/ui/btn_skill2"
+        }
+      },
+      {
+        "gravesl_ultimate@gravesl_ui.skill_button": {
+          "$button_xy": "$gravesl_ultimate_xy",
+          "$button_action": "button.slot_9",
+          "$face_texture": "textures/gravesl/ui/btn_ultimate"
+        }
+      }
+    ]
+  }
+}

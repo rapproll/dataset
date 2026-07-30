@@ -1,0 +1,401 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.gravesl.prahara_agni.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.571
+        }
+      }
+    },
+    "animation.gravesl.prahara_agni.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.974
+        }
+      }
+    },
+    "animation.gravesl.wardenlier.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 2.071
+        }
+      }
+    },
+    "animation.gravesl.wardenlier.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 1.284
+        }
+      }
+    },
+    "animation.gravesl.kalabeku.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 0.957
+        }
+      }
+    },
+    "animation.gravesl.kalabeku.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.593
+        }
+      }
+    },
+    "animation.gravesl.guntur_wisesa.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.725
+        }
+      }
+    },
+    "animation.gravesl.guntur_wisesa.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 1.07
+        }
+      }
+    },
+    "animation.gravesl.cahaya_nirwana.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.517
+        }
+      }
+    },
+    "animation.gravesl.cahaya_nirwana.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.941
+        }
+      }
+    },
+    "animation.gravesl.bisa_halimun.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.1
+        }
+      }
+    },
+    "animation.gravesl.bisa_halimun.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.682
+        }
+      }
+    },
+    "animation.gravesl.nadi_darah.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.197
+        }
+      }
+    },
+    "animation.gravesl.nadi_darah.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.742
+        }
+      }
+    },
+    "animation.gravesl.sumpah_firaun.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.978
+        }
+      }
+    },
+    "animation.gravesl.sumpah_firaun.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 1.226
+        }
+      }
+    },
+    "animation.gravesl.amuk_rimba.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.676
+        }
+      }
+    },
+    "animation.gravesl.amuk_rimba.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 1.039
+        }
+      }
+    },
+    "animation.gravesl.lorong_kosmos.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.615
+        }
+      }
+    },
+    "animation.gravesl.lorong_kosmos.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 1.001
+        }
+      }
+    },
+    "animation.gravesl.murka_iblis.hold_third_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            48,
+            90,
+            0
+          ],
+          "scale": 1.571
+        }
+      }
+    },
+    "animation.gravesl.murka_iblis.hold_first_person": {
+      "loop": true,
+      "bones": {
+        "weapon": {
+          "position": [
+            -6,
+            15,
+            1
+          ],
+          "rotation": [
+            72,
+            90,
+            0
+          ],
+          "scale": 0.974
+        }
+      }
+    }
+  }
+}

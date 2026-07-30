@@ -1,0 +1,39 @@
+{
+  "resource_pack_name": "grave_sl_by_rap",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "gravesl_prahara_agni": {
+      "textures": "textures/gravesl/weapons/prahara_agni_icon"
+    },
+    "gravesl_wardenlier": {
+      "textures": "textures/gravesl/weapons/wardenlier_icon"
+    },
+    "gravesl_kalabeku": {
+      "textures": "textures/gravesl/weapons/kalabeku_icon"
+    },
+    "gravesl_guntur_wisesa": {
+      "textures": "textures/gravesl/weapons/guntur_wisesa_icon"
+    },
+    "gravesl_cahaya_nirwana": {
+      "textures": "textures/gravesl/weapons/cahaya_nirwana_icon"
+    },
+    "gravesl_bisa_halimun": {
+      "textures": "textures/gravesl/weapons/bisa_halimun_icon"
+    },
+    "gravesl_nadi_darah": {
+      "textures": "textures/gravesl/weapons/nadi_darah_icon"
+    },
+    "gravesl_sumpah_firaun": {
+      "textures": "textures/gravesl/weapons/sumpah_firaun_icon"
+    },
+    "gravesl_amuk_rimba": {
+      "textures": "textures/gravesl/weapons/amuk_rimba_icon"
+    },
+    "gravesl_lorong_kosmos": {
+      "textures": "textures/gravesl/weapons/lorong_kosmos_icon"
+    },
+    "gravesl_murka_iblis": {
+      "textures": "textures/gravesl/weapons/murka_iblis_icon"
+    }
+  }
+}
